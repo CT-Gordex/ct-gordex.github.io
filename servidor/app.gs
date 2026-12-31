@@ -12,7 +12,8 @@ var APP = {
   sessoes: ['App sessoes', ['chave', 'contato', 'vence']],
   vou: ['App confirmacoes', ['data', 'turma', 'aluno', 'vai']],
   fixas: ['App fixas', ['turma', 'aluno', 'vai']],
-  pedidos: ['App pedidos', ['id', 'quando', 'aluno', 'nome', 'tipo', 'detalhe', 'situacao']]
+  pedidos: ['App pedidos', ['id', 'quando', 'aluno', 'nome', 'tipo', 'detalhe', 'situacao']],
+  fotos: ['App fotos', ['id', 'imagem']]
 };
 var APP_DIAS_SESSAO = 90, APP_DIAS_CONVITE = 7, APP_VOLTAS = 300;
 
@@ -79,12 +80,22 @@ var APP_FECHADAS = {
     if (d.vai) appLer_('vou').forEach(function (y) { if (y.turma === d.turma && y.aluno === al.id && y.vai === '0') appAba_('vou').getRange(y.linha, 4).setValue(''); });
     return {};
   },
-  reservar: function (d, cel, al) {
-    var p = null, q = Math.round(+d.qtd);
-    appLoja_(appGeral_(), appAbertos_()).forEach(function (y) { y.opcoes.forEach(function (o) { if (o.id === d.produto) p = { id: o.id, nome: y.nome + (o.tam ? ', ' + o.tam : ''), preco: o.preco, tem: o.tem }; }); });
-    if (!p || !(q >= 1 && q <= 3)) erro_('produto');
-    if (appLer_('pedidos').filter(function (y) { return y.aluno === al.id && y.tipo === 'reserva' && y.situacao === 'novo'; }).length >= 20) erro_('muitos');
-    appPede_(al, 'reserva', { produto: p.id, nome: p.nome, qtd: q, total: p.preco * q, encomenda: Math.max(0, q - p.tem) });   // encomenda: quantas não há em estoque
+  fotos: function (d) {                                                           // só as que este celular ainda não tem
+    var quer = [].concat(d.ids || []).map(String), r = {};
+    appLer_('fotos').forEach(function (f) { if (quer.indexOf(f.id) >= 0) r[f.id] = f.imagem; });
+    return { fotos: r, leve: true };
+  },
+  reservar: function (d, cel, al) {                                               // itens: [{produto, qtd}]; ou entra tudo, ou nada
+    var loja = {}, soma = {}, ids = [], grupo = Utilities.getUuid();
+    appLoja_(appGeral_(), appAbertos_()).forEach(function (y) { y.opcoes.forEach(function (o) { loja[o.id] = { id: o.id, nome: y.nome + (o.tam ? ', ' + o.tam : ''), preco: o.preco, tem: o.tem }; }); });
+    (Array.isArray(d.itens) ? d.itens : [d]).slice(0, 40).forEach(function (x) {
+      var id = String(x && x.produto), q = Math.round(+(x && x.qtd));
+      if (!Object.prototype.hasOwnProperty.call(loja, id) || !(q >= 1 && q <= 3)) erro_('produto');
+      if (!soma[id]) ids.push(id); soma[id] = (soma[id] || 0) + q; if (soma[id] > 3) erro_('produto');
+    });
+    if (!ids.length) erro_('produto');
+    if (appAbertos_().filter(function (y) { return y.aluno === al.id && y.tipo === 'reserva'; }).length + ids.length > 20) erro_('muitos');
+    ids.forEach(function (id) { var p = loja[id], q = soma[id]; appPede_(al, 'reserva', { produto: id, nome: p.nome, qtd: q, total: p.preco * q, encomenda: Math.max(0, q - p.tem), grupo: grupo }); });   // encomenda: quantas não há em estoque
     return {};
   },
   pediraula: function (d, cel, al) {                                             // aula avulsa (só da modalidade que não faz) ou personal; a academia confirma
@@ -129,8 +140,8 @@ function appPedido_(d) {
   if (!Object.prototype.hasOwnProperty.call(APP_FECHADAS, d.acao)) erro_('acao');
   var cel = appConta_(d.sessao), meus = appAlunos_(cel), al = meus.filter(function (a) { return a.id === d.aluno; })[0];
   if (['ver', 'sair', 'senha'].indexOf(d.acao) < 0 && !al) erro_('aluno');        // nunca mexe em aluno de outra conta
-  var s = appTrava_(d.acao !== 'ver', function () { return APP_FECHADAS[d.acao](d, cel, al); });
-  if (!s.saiu) s.dados = appTudo_(cel);
+  var s = appTrava_(['ver', 'fotos'].indexOf(d.acao) < 0, function () { return APP_FECHADAS[d.acao](d, cel, al); });
+  if (!s.saiu && !s.leve) s.dados = appTudo_(cel);
   return s;
 }
 function appTrava_(precisa, f) {
@@ -149,7 +160,7 @@ function appLoja_(g, ped) {
   var preso = {};
   ped.forEach(function (p) { if (p.tipo !== 'reserva') return; var x = JSON.parse(p.detalhe); preso[x.produto] = (preso[x.produto] || 0) + x.qtd - (x.encomenda || 0); });
   return g.produtos.map(function (y) {
-    return { nome: y.nome, setor: y.setor || '', combinar: !!y.combinar, opcoes: y.opcoes.map(function (o) {
+    return { nome: y.nome, setor: y.setor || '', foto: y.foto || '', combinar: !!y.combinar, opcoes: y.opcoes.map(function (o) {
       return { id: o.id, tam: o.tam, preco: o.preco, tem: Math.max(0, Math.min(3, (o.est == null ? 3 : o.est) - (preso[o.id] || 0))) };
     }) };
   });
@@ -284,6 +295,9 @@ function appAtualiza_() {
       var aba = appAba_('dados'), antes = aba.getLastRow();
       while (ls.length < antes - 1) ls.push(['', '', '']);
       aba.getRange(2, 1, ls.length, 3).setNumberFormat('@').setValues(ls);
+      var af = appAba_('fotos'), tinha = af.getLastRow(), fl = Object.keys(d.fotos || {}).map(function (k) { return [k, d.fotos[k]]; });
+      while (fl.length < tinha - 1) fl.push(['', '']);
+      if (fl.length) af.getRange(2, 1, fl.length, 2).setNumberFormat('@').setValues(fl);
     });
     p.setProperty('app-dados', fs[0].getId());
     fs.slice(1).forEach(function (f) { f.setTrashed(true); });

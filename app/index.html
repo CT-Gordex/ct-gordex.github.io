@@ -69,6 +69,16 @@ li{padding:13px 0;border-bottom:1px solid var(--line)}li:last-child{border:0}
 .tams{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.tams .chip{display:grid;padding:8px 2px}.tams small{font-size:14px;font-weight:400}
 .seta{width:48px;border:2px solid #5b5962;background:none;border-radius:10px;font-size:20px}
 .seta:disabled{opacity:.35}
+.vit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:10px 0 22px}
+.vit button{background:var(--panel);border:0;border-radius:12px;padding:0;overflow:hidden;text-align:left;display:flex;flex-direction:column}
+.vit button>span:last-child{padding:10px 12px 12px;display:grid;gap:2px;line-height:1.3}.vit b{font-family:var(--d);font-size:19px}.vit small{font-size:14px;color:var(--mut)}.vit small.ok{color:var(--ok)}
+.ft{width:100%;aspect-ratio:1;object-fit:contain;background:#fff;display:block}
+.sf{background:#2b2a30;color:var(--ink);display:grid;place-items:center;text-align:center;padding:12px;font:600 21px/1.2 var(--d);overflow-wrap:anywhere}
+.so{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.grande .ft{border-radius:12px;max-height:340px}.grande .sf{aspect-ratio:16/9;font-size:30px}
+.item{display:grid;grid-template-columns:84px minmax(0,1fr);gap:14px;align-items:start}.item .ft{border-radius:8px}.item .sf{font-size:14px;padding:6px}.item .linha{margin-top:8px}
+.qt{display:flex;align-items:center;gap:14px}.qt .seta{height:44px;padding:0}
+.barra{position:sticky;bottom:calc(74px + env(safe-area-inset-bottom));padding:0 20px 8px;z-index:1}.barra .btn{width:100%;box-shadow:0 0 0 6px var(--bg,#0f0f12)}
 dl{margin:0;display:grid;gap:12px}dt{color:var(--mut);font-size:15px}dd{margin:0;overflow-wrap:anywhere}
 nav{position:fixed;inset:auto 0 0;background:#000;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:2}
 nav div{max-width:520px;margin:0 auto;display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
@@ -95,7 +105,7 @@ dialog form{display:grid;gap:14px}
 {
 /* D: o que o servidor mandou para esta conta (ver servidor/app.gs). window.API: endereço do servidor (config.js). window.DEMO: servidor de mentira do teste (demo.js). */
 let D = null;
-let S = { tela: 'login', aluno: '', mes: '', dia: '', mod: 'minhas', prod: 0, op: 0, qtd: 1 };
+let S = { tela: 'login', aluno: '', mes: '', dia: '', mod: 'minhas', loja: 'lista', prod: 0, op: 0, qtd: 1, carr: [] };
 const mem = { get: () => { try { return localStorage.getItem('gordex_app') || ''; } catch { return S.sessao || ''; } }, set: v => { S.sessao = v; try { v ? localStorage.setItem('gordex_app', v) : localStorage.removeItem('gordex_app'); } catch {} } };
 const ERROS = { login: 'Celular ou senha não conferem.', limite: 'Muitas tentativas. Espere 15 minutos.', convite: 'Este link não vale. Peça um novo à academia.', vencido: 'Este link venceu. Peça um novo à academia.', usado: 'Este link já foi usado. Entre com a sua senha ou peça um link novo.', senha: 'Use pelo menos 8 letras ou números.', atual: 'A senha atual não confere.', sessao: 'Entre de novo para continuar.', comecou: 'Essa aula já começou.', celular: 'Confira o celular: DDD e número.', imagem: 'Não consegui usar essa imagem. Tente um print menor.', longe: 'Parece que você não está na academia. Se estiver, use o QR code da parede.', impreciso: 'O celular não achou a sua posição com precisão. Tente de novo ou use o QR code da parede.', semlocal: 'O check-in pelo app ainda não foi liberado. Use o QR code da parede.', qualaula: 'Escolha a aula.', quando: 'Escreva o melhor dia e horário para você.', muitos: 'Você já enviou muitos hoje. Fale com a academia.', produto: 'Esse produto não está mais disponível.', espera: 'Seu acesso ainda não chegou ao app. Tente mais tarde ou fale com a academia.', preparando: 'O app ainda está sendo preparado. Tente mais tarde.', rede: 'Sem conexão com a academia. Confira a internet e tente de novo.' };
 async function chama(acao, p) {
@@ -109,6 +119,13 @@ async function chama(acao, p) {
   if (r.sessao) mem.set(r.sessao);
   if (r.dados) { D = r.dados; if (!D.alunos.some(a => a.id === S.aluno)) S.aluno = D.alunos[0].id; if (!dias().includes(S.dia)) S.dia = dias()[0]; }
   return r;
+}
+/* fotos da loja: baixa só as que faltam e guarda no aparelho */
+let F = {}, buscando = false; try { F = JSON.parse(localStorage.getItem('gordex_fotos')) || {}; } catch {}
+async function fotos() {
+  const tem = D.produtos.map(p => p.foto).filter(Boolean), falta = [...new Set(tem.filter(i => !F[i]))]; if (!falta.length || buscando) return; buscando = true;
+  try { const n = (await chama('fotos', { ids: falta })).fotos || {}; for (const i of falta) if (/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(n[i] || '')) F[i] = n[i]; for (const i in F) if (!tem.includes(i)) delete F[i];
+    try { localStorage.setItem('gordex_fotos', JSON.stringify(F)); } catch {} if (D && S.tela === 'loja') render(); } catch {} finally { setTimeout(() => { buscando = false; }, 30000); }
 }
 /* trava os botões enquanto espera e mostra o erro como aviso */
 let ocupado = false;
@@ -131,6 +148,7 @@ const mesNome = m => MES[+m.slice(5) - 1] + ' de ' + m.slice(0, 4);
 const maiu = s => s[0].toUpperCase() + s.slice(1);
 const min = h => +h.slice(0, 2) * 60 + +h.slice(3);
 const A = () => D.alunos.find(a => a.id === S.aluno);
+const carrinho = () => S.carr.map(c => { for (const p of D.produtos) for (const o of p.opcoes) if (o.id === c.id) return { ...c, p, o }; }).filter(Boolean);
 const pl = (n, a, b) => n + ' ' + (n === 1 ? a : b);
 let tt; const toast = m => { $('#toast').textContent = m; clearTimeout(tt); tt = setTimeout(() => $('#toast').textContent = '', 3500); };
 const serve = t => A().turmas.includes(t.id);
@@ -229,21 +247,28 @@ pagar: () => { const a = A(), ab = abertos(), pg = a.pagamentos.filter(p => p.pa
   ${fx.length ? `<div class="box"><h2>Você vem sempre em</h2><ul>${fx.map(x => `<li><div class="linha"><span><b>${x.nome}, ${x.ts[0].i}</b><br><span class="mut sm">${e(x.ts[0].m)}${x.ts[0].r ? ', ' + e(x.ts[0].r) : ''}<br>${e(prof(x.ts[0]))}</span></span><button class="lk" data-a="tirafixa" data-k="${e(x.ts.map(t => t.id).join('|'))}">Remover</button></div><div style="padding-top:8px">${btAg(x.url, 'Salvar no Google Agenda')}</div></li>`).join('')}</ul><p class="mut sm">Se mudar as favoritas, ajuste também no Google Agenda: ele não acompanha o app.</p></div>` : ''}</section>` : ''}
   ${pg.length ? `<section><h2>Já pagos</h2><ul>${pg.map(p => `<li class="linha"><span><b>${rot(p)}</b><br><span class="mut sm">${dt(p.pago)}${p.forma ? ', ' + e(p.forma) : ''}</span></span><span class="val">${brl(p.valor)}</span></li>`).join('')}</ul></section>` : ''}`; },
 
-loja: () => { const a = A(), r = a.pedidos.filter(c => c.tipo === 'reserva'), P = D.produtos; const p = P[S.prod] || P[S.prod = 0], o = p && (p.opcoes[S.op] || p.opcoes[S.op = 0]);
-  const setores = [...new Set(P.map(x => x.setor || ''))], falta = o ? Math.max(0, S.qtd - o.tem) : 0;
+loja: () => { const a = A(), r = a.pedidos.filter(c => c.tipo === 'reserva'), P = D.produtos, car = carrinho(), nc = car.reduce((t, c) => t + c.qtd, 0), tot = car.reduce((t, c) => t + c.o.preco * c.qtd, 0); fotos();
+  const foto = p => F[p.foto] ? `<img class="ft" src="${e(F[p.foto])}" alt="">` : `<span class="ft sf" aria-hidden="true">${e(p.nome)}</span>`;
+  const tem = (o, q) => { const f = Math.max(0, q - o.tem); return `<b class="tag ${f ? '' : 'ok'}" style="white-space:normal">${!f ? 'Em estoque: pode retirar na academia.' : o.tem ? `${o.tem} em estoque para retirar e ${f} por encomenda.` : 'Por encomenda: não há em estoque agora.'}</b>`; };
+  const barra = nc ? `<div class="barra" role="status"><button class="btn" data-a="loja" data-v="carr">Ver pedido: ${pl(nc, 'item', 'itens')}, ${brl(tot)}</button></div>` : '';
+  if (S.loja === 'item' && P[S.prod]) { const p = P[S.prod], o = p.opcoes[S.op] || p.opcoes[S.op = 0], ja = (car.find(c => c.id === o.id) || { qtd: 0 }).qtd, max = 3 - ja; if (S.qtd > max) S.qtd = Math.max(1, max);
+    return `<section><button class="lk" data-a="loja" data-v="lista">Voltar à loja</button><div class="grande">${foto(p)}</div><h1>${e(p.nome)}</h1><p class="val" style="font-size:30px">${brl(o.preco)}</p>
+  <form data-f="poe" style="display:grid;gap:16px">${p.opcoes[0].tam ? `<div role="group" aria-labelledby="lt"><p id="lt" style="font-weight:600;margin-bottom:6px">Escolha o tamanho</p><div class="tams">${p.opcoes.map((y, i) => `<button type="button" class="chip" data-a="tam" data-i="${i}" aria-pressed="${i === S.op}"><b>${e(y.tam)}</b><small>${y.tem ? 'Em estoque' : 'Encomenda'}</small></button>`).join('')}</div></div>` : ''}
+  ${max > 0 ? `<label for="qtd">Quantidade<select id="qtd">${[1, 2, 3].slice(0, max).map(n => `<option ${n === S.qtd ? 'selected' : ''}>${n}</option>`).join('')}</select></label><p role="status">${tem(o, S.qtd + ja)}${p.combinar ? '<br><span class="mut sm">A academia combina o tamanho com você.</span>' : ''}</p><button class="btn">Adicionar ao pedido</button>` : '<p role="status">Você já colocou 3 no pedido, que é o máximo por tamanho.</p>'}${ja ? `<p class="mut sm">No pedido: ${ja} un.</p>` : ''}</form></section>${barra}`; }
+  if (S.loja === 'carr' && nc) { const enc = car.some(c => c.qtd > c.o.tem);
+    return `<section><button class="lk" data-a="loja" data-v="lista">Continuar escolhendo</button><h1>Seu pedido</h1>
+  <ul>${car.map(c => `<li class="item">${foto(c.p)}<div><b>${e(c.p.nome)}${c.o.tam ? ', ' + e(c.o.tam) : ''}</b><br><span class="sm">${tem(c.o, c.qtd)}</span><div class="linha"><span class="qt"><button class="seta" data-a="mais" data-i="${e(c.id)}" data-n="-1" aria-label="Tirar uma unidade de ${e(c.p.nome)}">−</button><b>${c.qtd}</b><button class="seta" data-a="mais" data-i="${e(c.id)}" data-n="1" ${c.qtd >= 3 ? 'disabled' : ''} aria-label="Pôr mais uma unidade de ${e(c.p.nome)}">+</button></span><span class="val">${brl(c.o.preco * c.qtd)}</span></div></div></li>`).join('')}</ul>
+  <form data-f="reservar" class="box"><div class="linha"><span>Total</span><span class="val" style="font-size:30px">${brl(tot)}</span></div><button class="btn">${enc ? (car.every(c => !c.o.tem) ? 'Encomendar tudo' : 'Reservar e encomendar') : 'Reservar tudo'}</button><p class="mut sm">O app não cobra nada. ${enc ? 'O que está em estoque você paga ao retirar; o prazo e o pagamento da encomenda, a academia combina com você.' : 'Você paga quando retirar.'}</p></form></section>`; }
   const au = (D.aulas || []).filter(x => x.tipo !== 'avulsa' || !a.modalidades.includes(x.mod)), nm = x => (x.tipo === 'avulsa' ? 'Aula avulsa de ' : 'Personal de ') + x.mod, x = au.find(y => y.id === S.aula) || au[0], pa = a.pedidos.filter(c => c.tipo === 'aula');
-  return `<section><h1>Loja</h1><p class="mut">Uniforme e equipamento. Reserve o que tem em estoque ou encomende o seu tamanho.</p>
-  ${p ? `<form data-f="reservar" class="box" style="gap:16px"><label for="prod">Produto<select id="prod">${setores.map(s => { const l = P.map((x, i) => (x.setor || '') === s ? `<option value="${i}" ${i === S.prod ? 'selected' : ''}>${e(x.nome)}</option>` : '').join(''); return s ? `<optgroup label="${e(s)}">${l}</optgroup>` : l; }).join('')}</select></label>
-  ${p.opcoes[0].tam ? `<div role="group" aria-labelledby="lt"><p id="lt" style="font-weight:600;margin-bottom:6px">Tamanho</p><div class="tams">${p.opcoes.map((x, i) => `<button type="button" class="chip" data-a="tam" data-i="${i}" aria-pressed="${i === S.op}"><b>${e(x.tam)}</b><small>${x.tem ? 'Em estoque' : 'Encomenda'}</small></button>`).join('')}</div></div>` : ''}
-  <label for="qtd">Quantidade<select id="qtd">${[1, 2, 3].map(n => `<option ${n === S.qtd ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-  <div class="linha"><span>Total</span><span class="val" style="font-size:30px">${brl(o.preco * S.qtd)}</span></div><p role="status"><b class="tag ${falta ? '' : 'ok'}" style="white-space:normal">${!falta ? 'Em estoque: pode retirar na academia.' : o.tem ? `${o.tem} em estoque para retirar e ${falta} por encomenda.` : 'Por encomenda: não há em estoque agora.'}</b>${p.combinar ? '<br><span class="mut sm">A academia combina o tamanho com você.</span>' : ''}</p><button class="btn">${falta === S.qtd ? 'Encomendar' : falta ? 'Reservar e encomendar' : 'Reservar'}</button><p class="mut sm">${falta ? 'O app não cobra nada. A academia combina com você o prazo e o pagamento da encomenda.' : 'A reserva não cobra nada. Você paga quando retirar.'}</p></form>` : '<p>Nenhum produto disponível agora.</p>'}</section>
+  return `<section><h1>Loja</h1><p class="mut">Toque no produto, escolha o tamanho e junte tudo em um pedido só.</p>
+  ${[...new Set(P.map(y => y.setor || ''))].map(st => `${st ? `<h2>${e(st)}</h2>` : ''}<div class="vit">${P.map((p, i) => (p.setor || '') === st ? `<button data-a="prod" data-i="${i}">${foto(p)}<span>${F[p.foto] ? e(p.nome) : `<span class="so">${e(p.nome)}</span>`}<b>${brl(p.opcoes[0].preco)}</b><small class="${p.opcoes.some(o => o.tem) ? 'ok' : ''}">${p.opcoes.some(o => o.tem) ? 'Em estoque' : 'Encomenda'}</small></span></button>` : '').join('')}</div>`).join('') || '<p>Nenhum produto disponível agora.</p>'}</section>
   ${x ? `<section><h2>Aulas</h2><form data-f="pediraula" class="box" style="gap:16px"><label for="aula">O que você quer fazer<select id="aula">${au.map(y => `<option value="${e(y.id)}" ${y === x ? 'selected' : ''}>${e(nm(y))}</option>`).join('')}</select></label>
   <div class="linha"><span>${x.tipo === 'avulsa' ? 'Valor' : 'Valor por aula'}</span><span class="val" style="font-size:30px">${brl(x.preco)}</span></div>${x.pacote ? `<p class="mut sm">Pacote de ${x.pacote} aulas por mês.</p>` : ''}
   <label for="aq">Melhor dia e horário<input id="aq" maxlength="120" placeholder="Ex.: terça ou quinta, às 18h" autocomplete="off"></label><p class="err" id="er" role="alert"></p>
   <button class="btn">Pedir ${x.tipo === 'avulsa' ? 'aula avulsa' : 'personal'}</button><p class="mut sm">A academia confirma com você o dia, o horário e quem dá a aula. O app não cobra nada agora.</p></form></section>` : ''}
   ${pa.length ? `<section><h2>Aulas pedidas</h2><ul>${pa.map(c => `<li class="linha"><span><b>${e(c.nome)}</b><br><span class="mut sm">${brl(c.total)}${c.pacote ? ' por aula' : ''}. ${e(c.quando)}<br>Esperando a academia confirmar</span></span><button class="lk" data-a="cancelar" data-i="${e(c.id)}">Cancelar</button></li>`).join('')}</ul></section>` : ''}
   ${r.length ? `<section><h2>Seus pedidos</h2><ul>${r.map(c => `<li class="linha"><span><b>${e(c.nome)}</b><br><span class="mut sm">${e(c.qtd)} un., ${brl(c.total)}<br>${c.encomenda ? (c.encomenda < c.qtd ? `${c.qtd - c.encomenda} para retirar, ${c.encomenda} por encomenda` : 'Por encomenda') : 'Pode retirar na academia'}</span></span><button class="lk" data-a="cancelar" data-i="${e(c.id)}">Cancelar</button></li>`).join('')}</ul></section>` : ''}
-  <section><h2>Minhas compras</h2>${a.compras.length ? `<ul>${a.compras.map(c => `<li class="linha"><span><b>${e(c.nome)}</b><br><span class="mut sm">${dt(c.data)}, ${e(c.qtd)} un.</span></span><span class="val">${brl(c.total)}</span></li>`).join('')}</ul>` : '<p class="mut">Nenhuma compra registrada.</p>'}</section>`; },
+  <section><h2>Minhas compras</h2>${a.compras.length ? `<ul>${a.compras.map(c => `<li class="linha"><span><b>${e(c.nome)}</b><br><span class="mut sm">${dt(c.data)}, ${e(c.qtd)} un.</span></span><span class="val">${brl(c.total)}</span></li>`).join('')}</ul>` : '<p class="mut">Nenhuma compra registrada.</p>'}</section>${barra}`; },
 
 dados: () => { const a = A(); const L = [['Celular', fone(a.celular)], ['E-mail', a.email], ['Endereço', a.endereco], ['Contato de emergência', a.emergencia]].map(([k, v]) => [k, v || 'Não informado']);
   const F = [['Graduação', a.grad], ['Nascimento', a.nascimento && dt(a.nascimento)], ['Responsável', a.responsavel]].filter(x => x[1]);
@@ -279,7 +304,7 @@ const posicao = () => window.DEMO ? Promise.resolve({ lat: 0, lon: 0, precisao: 
 async function marcar(aula) { toast('Conferindo se você está na academia...'); const r = await chama('checkin', { aula, ...await posicao() }); toast(r.repetido ? 'Você já tinha feito este check-in' : 'Check-in feito. Bom treino!'); render(true); }
 
 const ACT = {
-  mes(b) { S.mes = b.dataset.m; render(); }, dia(b) { S.dia = b.dataset.d; render(); }, pmes(b) { const l = dias().filter(d => d.startsWith(b.dataset.m)); S.dia = l.find(d => daData(d).some(serve)) || l[0] || S.dia; render(); }, fav(b) { S.fav = +b.dataset.d; render(); }, tam(b) { S.op = +b.dataset.i; render(); }, fechar,
+  mes(b) { S.mes = b.dataset.m; render(); }, dia(b) { S.dia = b.dataset.d; render(); }, pmes(b) { const l = dias().filter(d => d.startsWith(b.dataset.m)); S.dia = l.find(d => daData(d).some(serve)) || l[0] || S.dia; render(); }, fav(b) { S.fav = +b.dataset.d; render(); }, tam(b) { S.op = +b.dataset.i; render(); }, prod(b) { S.prod = +b.dataset.i; S.op = Math.max(0, D.produtos[S.prod].opcoes.findIndex(o => o.tem)); S.qtd = 1; S.loja = 'item'; render(true); }, loja(b) { S.loja = b.dataset.v; render(true); }, mais(b) { const c = S.carr.find(x => x.id === b.dataset.i); if (c) { c.qtd = Math.min(3, c.qtd + +b.dataset.n); S.carr = S.carr.filter(x => x.qtd > 0); } if (!S.carr.length) S.loja = 'lista'; render(); }, fechar,
   vou(b) { const { d, k } = b.dataset, tem = A().vou.includes(d + ' ' + k); faz(async () => { await chama('vou', { data: d, turma: k, vai: !tem }); toast(tem ? 'Você não vai mais a essa aula' : 'Aula confirmada'); render(); }); },
   checkin() { const m = A().modalidades; if (m.length === 1) return faz(() => marcar(m[0]));
     abrir('Qual aula você veio fazer?', (m.length ? m : ['Kickboxing', 'Jiu-Jitsu', 'Personal']).map(x => `<button type="button" class="btn" data-a="aula" data-m="${e(x)}">${e(x)}</button>`).join('') + '<p class="err" id="er" role="alert"></p>'); },
@@ -302,13 +327,14 @@ const ACT = {
   link() { fechar(); convite('teste'); }
 };
 async function convite(c) { S.convite = c; S.oi = ''; S.erro = ''; S.tela = 'criar'; render(true); try { S.oi = (await chama('convite', { convite: c })).nome; } catch (x) { S.erro = x; } render(true); }
-document.addEventListener('click', ev => { const b = ev.target.closest('[data-a],[data-t]'); if (!b || (ocupado && b.dataset.a !== 'fechar')) return; if (b.dataset.t) { S.tela = b.dataset.t; render(true); } else ACT[b.dataset.a](b); });
-document.addEventListener('change', ev => { const t = ev.target; if (t.id === 'quem') { S.aluno = t.value; render(true); } if (t.id === 'mod') { S.mod = t.value; render(); } if (t.id === 'prod') { S.prod = +t.value; S.op = 0; render(); } if (t.id === 'qtd') { S.qtd = +t.value; render(); } });
+document.addEventListener('click', ev => { const b = ev.target.closest('[data-a],[data-t]'); if (!b || (ocupado && b.dataset.a !== 'fechar')) return; if (b.dataset.t) { S.tela = b.dataset.t; S.loja = 'lista'; render(true); } else ACT[b.dataset.a](b); });
+document.addEventListener('change', ev => { const t = ev.target; if (t.id === 'quem') { S.aluno = t.value; S.carr = []; S.loja = 'lista'; render(true); } if (t.id === 'mod') { S.mod = t.value; render(); } if (t.id === 'qtd') { S.qtd = +t.value; render(); } });
 document.addEventListener('submit', ev => { ev.preventDefault(); const f = ev.target.dataset.f;
   if (f === 'entrar') faz(async () => { const c = $('#cel').value; if (c.replace(/\D/g, '').length < 10 || !$('#senha').value) throw 'Preencha o celular com DDD e a senha.'; await chama('entrar', { celular: c, senha: $('#senha').value }); S.tela = 'inicio'; render(true); }, '#er');
   if (f === 'criar') faz(async () => { await chama('criar', { convite: S.convite, senha: duas() }); history.replaceState?.(null, '', location.pathname); S.convite = S.oi = ''; S.tela = 'inicio'; render(true); abrir('Tudo certo! Salve o app no celular', INSTALAR); }, '#er');
   if (f === 'pediraula') { const v = $('#aq').value.trim(); if (!v) { $('#er').textContent = ERROS.quando; $('#aq').focus(); return; } faz(async () => { await chama('pediraula', { aula: $('#aula').value, quando: v }); toast('Pedido enviado'); render(); }, '#er'); }
-  if (f === 'reservar') faz(async () => { const o = D.produtos[S.prod].opcoes[S.op]; await chama('reservar', { produto: o.id, qtd: S.qtd }); S.qtd = 1; toast(o.tem ? 'Reserva feita' : 'Encomenda feita'); render(); });
+  if (f === 'poe') { const o = D.produtos[S.prod].opcoes[S.op], c = S.carr.find(y => y.id === o.id); if (c) c.qtd = Math.min(3, c.qtd + S.qtd); else S.carr.push({ id: o.id, qtd: S.qtd }); S.qtd = 1; S.loja = 'lista'; render(true); }
+  if (f === 'reservar') faz(async () => { const c = carrinho(), enc = c.some(y => y.qtd > y.o.tem); await chama('reservar', { itens: c.map(y => ({ produto: y.id, qtd: y.qtd })) }); S.carr = []; S.loja = 'lista'; toast(enc ? 'Pedido enviado à academia' : 'Reserva feita'); render(true); });
   if (f === 'dlg' && ao) faz(async () => { await ao(); ao = null; fechar(); render(); }, '#er2');
 });
 /* ao voltar para o app depois de um tempo, busca os dados de novo */
