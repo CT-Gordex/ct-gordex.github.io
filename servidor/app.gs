@@ -2,7 +2,8 @@
  * Servidor do app dos alunos - CT Gordex - Barão
  * Fica no mesmo projeto do check-in por QR (planilha "Check-in CT Gordex - Barão"), num arquivo separado.
  * O Gordex Studio é a fonte: os dados chegam ao Drive num arquivo privado "gordex-app-dados ..." e são guardados na aba "App dados".
- * O check-in não passa por aqui: é feito só na página do QR da academia. O app apenas mostra as presenças.
+ * O check-in pode ser feito pelo QR ou pelo app. Os dois gravam na mesma aba "Check-ins". Pelo app, só com o celular perto da academia;
+ * a localização serve para essa conferência e não é guardada.
  * Cada pedido precisa de uma sessão, e a resposta só traz os alunos daquela conta. CPF e saúde nunca chegam aqui.
  */
 var APP = {
@@ -50,6 +51,18 @@ var APP_FECHADAS = {
     if (!a || a.senha !== appHash_(String(d.atual || ''), a.sal)) erro_('atual');
     appGravaSenha_(cel, appSenhaOk_(d.senha), a.convite, a);
     return { sessao: appAbreSessao_(cel, true) };
+  },
+  checkin: function (d, cel, al) {
+    var g = appGeral_(), p = d.precisao;
+    if (!g.local) erro_('semlocal');
+    if (![d.lat, d.lon, p].every(function (x) { return typeof x === 'number' && isFinite(x); }) || p < 0 || p > 500) erro_('impreciso');
+    if (appMetros_(g.local, d) - Math.min(p, 100) > (g.local.raio || 150)) erro_('longe');
+    var pode = AULAS.filter(function (x) { return al.modalidades.indexOf(x) >= 0; }); if (!pode.length) pode = AULAS;
+    var aula = pode.length === 1 ? pode[0] : (pode.indexOf(d.aula) >= 0 ? d.aula : ''), t = appAgora_(), aba = appCheckins_();
+    if (!aula) erro_('qualaula');
+    var ja = aba.getDataRange().getDisplayValues().slice(1).some(function (l) { return l[0] === t.data && l[2] === al.id && l[5] === aula && l[6] === 'ok' && min_(t.hora) - min_(l[1]) < 60; });   // mesma regra do QR
+    if (!ja) aba.getRange(aba.getLastRow() + 1, 1, 1, 8).setNumberFormat('@').setValues([[t.data, t.hora, al.id, al.pin || '', al.nome, aula, 'ok', 'app-' + Utilities.getUuid()]]);
+    return { repetido: ja };
   },
   vou: function (d, cel, al) {
     var t = appAgora_(), x = appGeral_().turmas.filter(function (y) { return y.id === d.turma; })[0], data = String(d.data || '');
@@ -143,7 +156,7 @@ function appTudo_(cel) {
     if (l[6] === 'ok') (feitos[l[2]] = feitos[l[2]] || []).push({ data: l[0], hora: l[1], aula: l[5] });
   });
   return {
-    hoje: t.data, agora: t.hora, pix: g.pix, turmas: g.turmas, produtos: g.produtos, avisos: g.avisos || [], eventos: (g.eventos || []).filter(function (x) { return (x.ate || x.data) >= t.data; }), confirmados: qtd,
+    hoje: t.data, agora: t.hora, pix: g.pix, turmas: g.turmas, produtos: g.produtos, avisos: g.avisos || [], eventos: (g.eventos || []).filter(function (x) { return (x.ate || x.data) >= t.data; }), confirmados: qtd, checkinApp: !!g.local,
     alunos: meus.map(function (a) {
       var o = {}; ['id', 'nome', 'celular', 'email', 'endereco', 'emergencia', 'nascimento', 'responsavel', 'grad', 'inicio', 'fim', 'dia', 'plano', 'valor', 'modalidades', 'turmas', 'personal', 'recorrente', 'pagamentos', 'compras'].forEach(function (k) { o[k] = a[k]; });
       var ch = (feitos[a.id] || []).slice();                                    // os do Studio que não estão na planilha (chamada feita à mão)
@@ -219,6 +232,10 @@ function appCheckins_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), a = ss.getSheetByName('Check-ins');
   if (!a) { a = ss.insertSheet('Check-ins', ss.getNumSheets()); a.getRange(1, 1, 1, 8).setNumberFormat('@').setValues([['data', 'hora', 'id', 'pin', 'nome', 'aula', 'situacao', 'recibo']]); a.setFrozenRows(1); }
   return a;
+}
+function appMetros_(a, b) {
+  var r = Math.PI / 180, x = Math.sin((b.lat - a.lat) * r / 2), y = Math.sin((b.lon - a.lon) * r / 2);
+  return 12742000 * Math.asin(Math.sqrt(x * x + Math.cos(a.lat * r) * Math.cos(b.lat * r) * y * y));
 }
 function appFone_(s) { var d = String(s || '').replace(/\D/g, ''); return d.length > 11 && d.slice(0, 2) === '55' ? d.slice(2) : d; }
 function appHex_(b) { return b.map(function (x) { return ('0' + (x & 255).toString(16)).slice(-2); }).join(''); }

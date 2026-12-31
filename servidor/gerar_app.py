@@ -103,6 +103,7 @@ for g in produtos: g['opcoes'].sort(key=lambda o: TAM.index(o['tam']) if o['tam'
 ped = app.get('pedidos') or {}
 g = {'segredo': app['segredo'], 'pix': geral.get('pixChave') or '', 'turmas': turmas, 'produtos': produtos, 'avisos': [x for x in (app.get('avisos') or []) if x.get('titulo')],
      'eventos': sorted((x for x in (app.get('eventos') or []) if x.get('titulo') and x.get('data') and (x.get('ate') or x['data']) >= hoje), key=lambda x: x['data'] + (x.get('hora') or '')),
+     **({'local': app['local']} if (app.get('local') or {}).get('lat') else {}),
      'fechados': sorted(i for i, p in ped.items() if p.get('feito'))}
 txt = json.dumps({'geral': g, 'alunos': out}, ensure_ascii=False, separators=(',', ':'))
 open(saida, 'w', encoding='utf-8').write(txt)
