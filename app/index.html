@@ -61,6 +61,7 @@ li{padding:13px 0;border-bottom:1px solid var(--line)}li:last-child{border:0}
 .dias{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
 .chip{border:2px solid #5b5962;background:none;border-radius:10px;padding:6px 2px;font-weight:600}
 .chip[aria-pressed=true]{background:#fff;color:#111;border-color:#fff}
+.tams{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.tams .chip{display:grid;padding:8px 2px}.tams small{font-size:14px;font-weight:400}
 .seta{width:48px;border:2px solid #5b5962;background:none;border-radius:10px;font-size:20px}
 .seta:disabled{opacity:.35}
 dl{margin:0;display:grid;gap:12px}dt{color:var(--mut);font-size:15px}dd{margin:0;overflow-wrap:anywhere}
@@ -212,12 +213,13 @@ pagar: () => { const a = A(), ab = abertos(), pg = a.pagamentos.filter(p => p.pa
   ${pg.length ? `<section><h2>Já pagos</h2><ul>${pg.map(p => `<li class="linha"><span><b>${rot(p)}</b><br><span class="mut sm">${dt(p.pago)}${p.forma ? ', ' + e(p.forma) : ''}</span></span><span class="val">${brl(p.valor)}</span></li>`).join('')}</ul></section>` : ''}`; },
 
 loja: () => { const a = A(), r = a.pedidos.filter(c => c.tipo === 'reserva'), P = D.produtos; const p = P[S.prod] || P[S.prod = 0], o = p && (p.opcoes[S.op] || p.opcoes[S.op = 0]);
-  return `<section><h1>Loja</h1><p class="mut">Reserve aqui, pague e retire na academia.</p>
-  ${p ? `<form data-f="reservar" class="box" style="gap:16px"><label for="prod">Produto<select id="prod">${P.map((x, i) => `<option value="${i}" ${i === S.prod ? 'selected' : ''}>${e(x.nome)}</option>`).join('')}</select></label>
-  ${p.opcoes[0].tam ? `<div role="group" aria-labelledby="lt"><p id="lt" style="font-weight:600;margin-bottom:6px">Tamanho</p><div style="display:flex;gap:8px;flex-wrap:wrap">${p.opcoes.map((x, i) => `<button type="button" class="chip" style="min-width:56px" data-a="tam" data-i="${i}" aria-pressed="${i === S.op}">${e(x.tam)}</button>`).join('')}</div></div>` : ''}
+  const setores = [...new Set(P.map(x => x.setor || ''))], falta = o ? Math.max(0, S.qtd - o.tem) : 0;
+  return `<section><h1>Loja</h1><p class="mut">Uniforme e equipamento. Reserve o que tem em estoque ou encomende o seu tamanho.</p>
+  ${p ? `<form data-f="reservar" class="box" style="gap:16px"><label for="prod">Produto<select id="prod">${setores.map(s => { const l = P.map((x, i) => (x.setor || '') === s ? `<option value="${i}" ${i === S.prod ? 'selected' : ''}>${e(x.nome)}</option>` : '').join(''); return s ? `<optgroup label="${e(s)}">${l}</optgroup>` : l; }).join('')}</select></label>
+  ${p.opcoes[0].tam ? `<div role="group" aria-labelledby="lt"><p id="lt" style="font-weight:600;margin-bottom:6px">Tamanho</p><div class="tams">${p.opcoes.map((x, i) => `<button type="button" class="chip" data-a="tam" data-i="${i}" aria-pressed="${i === S.op}"><b>${e(x.tam)}</b><small>${x.tem ? 'Em estoque' : 'Encomenda'}</small></button>`).join('')}</div></div>` : ''}
   <label for="qtd">Quantidade<select id="qtd">${[1, 2, 3].map(n => `<option ${n === S.qtd ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-  <div class="linha"><span>Total</span><span class="val" style="font-size:30px">${brl(o.preco * S.qtd)}</span></div><button class="btn">Reservar</button><p class="mut sm">A reserva não cobra nada. Você paga quando retirar.</p></form>` : '<p>Nenhum produto disponível agora.</p>'}</section>
-  ${r.length ? `<section><h2>Suas reservas</h2><ul>${r.map(c => `<li class="linha"><span><b>${e(c.nome)}</b><br><span class="mut sm">${e(c.qtd)} un., ${brl(c.total)}</span></span><button class="lk" data-a="cancelar" data-i="${e(c.id)}">Cancelar</button></li>`).join('')}</ul></section>` : ''}
+  <div class="linha"><span>Total</span><span class="val" style="font-size:30px">${brl(o.preco * S.qtd)}</span></div><p role="status"><b class="tag ${falta ? '' : 'ok'}" style="white-space:normal">${!falta ? 'Em estoque: pode retirar na academia.' : o.tem ? `${o.tem} em estoque para retirar e ${falta} por encomenda.` : 'Por encomenda: não há em estoque agora.'}</b>${p.combinar ? '<br><span class="mut sm">A academia combina o tamanho com você.</span>' : ''}</p><button class="btn">${falta === S.qtd ? 'Encomendar' : falta ? 'Reservar e encomendar' : 'Reservar'}</button><p class="mut sm">${falta ? 'O app não cobra nada. A academia combina com você o prazo e o pagamento da encomenda.' : 'A reserva não cobra nada. Você paga quando retirar.'}</p></form>` : '<p>Nenhum produto disponível agora.</p>'}</section>
+  ${r.length ? `<section><h2>Seus pedidos</h2><ul>${r.map(c => `<li class="linha"><span><b>${e(c.nome)}</b><br><span class="mut sm">${e(c.qtd)} un., ${brl(c.total)}<br>${c.encomenda ? (c.encomenda < c.qtd ? `${c.qtd - c.encomenda} para retirar, ${c.encomenda} por encomenda` : 'Por encomenda') : 'Pode retirar na academia'}</span></span><button class="lk" data-a="cancelar" data-i="${e(c.id)}">Cancelar</button></li>`).join('')}</ul></section>` : ''}
   <section><h2>Minhas compras</h2>${a.compras.length ? `<ul>${a.compras.map(c => `<li class="linha"><span><b>${e(c.nome)}</b><br><span class="mut sm">${dt(c.data)}, ${e(c.qtd)} un.</span></span><span class="val">${brl(c.total)}</span></li>`).join('')}</ul>` : '<p class="mut">Nenhuma compra registrada.</p>'}</section>`; },
 
 dados: () => { const a = A(); const L = [['Celular', fone(a.celular)], ['E-mail', a.email], ['Endereço', a.endereco], ['Contato de emergência', a.emergencia]].map(([k, v]) => [k, v || 'Não informado']);
@@ -267,7 +269,7 @@ const ACT = {
     abrir('Pagar ' + rot(p).toLowerCase(), `<p class="val" style="font-size:40px">${brl(p.valor)}</p><div><p class="mut sm">Chave Pix da academia</p><p style="overflow-wrap:anywhere"><b>${e(D.pix)}</b></p></div><button type="button" class="btn w" data-a="copiar">Copiar chave Pix</button><label for="arq">Foto ou print do comprovante<input id="arq" type="file" accept="image/*"></label><p class="err" id="er2" role="alert"></p><button class="btn">Enviar comprovante</button>`);
     ao = async () => { const f = $('#arq').files[0]; if (!f) throw 'Escolha a imagem do comprovante.'; await chama('comprovante', { pagamento: p.id, imagem: await jpeg(f) }); toast('Comprovante enviado'); }; },
   async copiar() { try { await navigator.clipboard.writeText(D.pix); toast('Chave copiada. Cole no app do banco.'); $('#er2').textContent = ''; } catch { $('#er2').textContent = 'Não consegui copiar. Segure o dedo na chave para copiar.'; } },
-  cancelar(b) { faz(async () => { await chama('cancelar', { pedido: b.dataset.i }); toast('Reserva cancelada'); render(); }); },
+  cancelar(b) { faz(async () => { await chama('cancelar', { pedido: b.dataset.i }); toast('Pedido cancelado'); render(); }); },
   editar() { const a = A(), C = [['celular','Celular','tel'],['email','E-mail','email'],['endereco','Endereço','text'],['emergencia','Contato de emergência','text']];
     abrir('Corrigir meus dados', C.map(([k, n, t]) => `<label for="e-${k}">${n}<input id="e-${k}" type="${t}" value="${e(k === 'celular' ? fone(a[k]) : a[k])}"></label>`).join('') + '<p class="err" id="er2" role="alert"></p><button class="btn">Enviar para a academia</button>');
     ao = async () => { const c = $('#e-celular').value.replace(/\D/g, ''); if (c.length < 10 || c.length > 11) throw ERROS.celular; const novo = {}; for (const [k] of C) novo[k] = k === 'celular' ? c : $('#e-' + k).value; await chama('dados', { novo }); toast('Enviado para a academia'); }; },
@@ -282,7 +284,7 @@ document.addEventListener('change', ev => { const t = ev.target; if (t.id === 'q
 document.addEventListener('submit', ev => { ev.preventDefault(); const f = ev.target.dataset.f;
   if (f === 'entrar') faz(async () => { const c = $('#cel').value; if (c.replace(/\D/g, '').length < 10 || !$('#senha').value) throw 'Preencha o celular com DDD e a senha.'; await chama('entrar', { celular: c, senha: $('#senha').value }); S.tela = 'inicio'; render(true); }, '#er');
   if (f === 'criar') faz(async () => { await chama('criar', { convite: S.convite, senha: duas() }); history.replaceState?.(null, '', location.pathname); S.convite = S.oi = ''; S.tela = 'inicio'; render(true); abrir('Tudo certo! Salve o app no celular', INSTALAR); }, '#er');
-  if (f === 'reservar') faz(async () => { const o = D.produtos[S.prod].opcoes[S.op]; await chama('reservar', { produto: o.id, qtd: S.qtd }); S.qtd = 1; toast('Reserva feita'); render(); });
+  if (f === 'reservar') faz(async () => { const o = D.produtos[S.prod].opcoes[S.op]; await chama('reservar', { produto: o.id, qtd: S.qtd }); S.qtd = 1; toast(o.tem ? 'Reserva feita' : 'Encomenda feita'); render(); });
   if (f === 'dlg' && ao) faz(async () => { await ao(); ao = null; fechar(); render(); }, '#er2');
 });
 /* ao voltar para o app depois de um tempo, busca os dados de novo */

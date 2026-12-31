@@ -84,22 +84,35 @@ for i, a in sorted(A.items()):
                 'modalidades': [n for n, t in (('Kickboxing', k), ('Jiu-Jitsu', j), ('Personal', 'personal' in mods)) if t], 'personal': 'personal' in mods,
                 'turmas': [t['id'] for t in turmas if serve(t)], 'pagamentos': pags, 'compras': compras, 'checkins': chk})
 if len(out) < 20: sys.exit('Lista curta demais (%d): leitura incompleta? Não enviar.' % len(out))
-# uma linha por produto, com os tamanhos dentro ("Camiseta M" e "Camiseta Clássica G" viram "Camiseta")
-TAM = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'XGG']
+# Loja: só uniforme e equipamento (a categoria do produto decide); bebida, lanche e outros ficam no balcão.
+# Uma linha por produto, com os tamanhos dentro ("Camiseta M" e "Camiseta Clássica G" viram "Camiseta").
+# est = quantos há daquele tamanho; 0 aparece no app como encomenda.
+TAM = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'EXGG', 'XGG']
+ROUPA = TAM[:5]                                          # oferecidos em toda peça de uniforme, mesmo sem estoque
+SETOR = {'uniforme': 'Uniforme', 'equipamento': 'Equipamento', 'acessorio': 'Equipamento', 'acessorios': 'Equipamento'}
+chave = lambda s: ''.join(c for c in unicodedata.normalize('NFD', s.strip().lower()) if not unicodedata.combining(c))
 grupos = {}
 for i, p in PD.items():
-    if p.get('ativo') is False or not (p.get('preco') or 0) > 0 or not (p.get('estoque') or 0) > 0: continue
-    et, ts = p.get('estoqueTam') or {}, p.get('tamanhos') or []
-    nome = p['nome'].strip()
+    setor = SETOR.get(chave(p.get('categoria') or ''))
+    if not setor or p.get('ativo') is False or not (p.get('preco') or 0) > 0: continue
+    et, ts, tot = p.get('estoqueTam') or {}, p.get('tamanhos') or [], max(0, p.get('estoque') or 0)
+    nome, base = p['nome'].strip(), i
     fim = nome.split()[-1]
     if fim in TAM and len(nome.split()) > 1:
-        nome = ' '.join(nome.split()[:-1]); ts = ts or [fim]
-        nome = re.sub(r'\s+cl[áa]ssica$', '', nome, flags=re.I)
+        nome = ' '.join(nome.split()[:-1]); ts = ts or [fim]; et = et or {fim: tot}
+        nome = re.sub(r'\s+cl[áa]ssica$', '', nome, flags=re.I); base = ''
+    G = grupos.setdefault(chave(nome), {'nome': nome, 'setor': setor, 'base': base, 'preco': p['preco'], 'op': {}})
+    if not ts and setor == 'Uniforme' and not chave(nome).startswith('personaliza'):
+        if tot: print('estoque sem tamanho, vai como encomenda: ' + nome, file=sys.stderr)
+        continue
     for t in ts or ['']:
-        if t and t in et and not et[t] > 0: continue
-        grupos.setdefault(nome.lower(), {'nome': nome, 'opcoes': []})['opcoes'].append({'id': i + ('|' + t if t else ''), 'tam': t, 'preco': p['preco']})
-produtos = sorted(grupos.values(), key=lambda g: unicodedata.normalize('NFD', g['nome'].lower()))
-for g in produtos: g['opcoes'].sort(key=lambda o: TAM.index(o['tam']) if o['tam'] in TAM else 99)
+        G['op'][t] = {'id': i + ('|' + t if t else ''), 'tam': t, 'preco': p['preco'], 'est': max(0, et.get(t, 0)) if t else tot}
+produtos = []
+for k, G in sorted(grupos.items(), key=lambda x: (x[1]['setor'] != 'Uniforme', x[0])):
+    if G['setor'] == 'Uniforme' and '' not in G['op']:
+        for t in ROUPA: G['op'].setdefault(t, {'id': (G['base'] or 'enc-' + k.replace(' ', '-')) + '|' + t, 'tam': t, 'preco': G['preco'], 'est': 0})
+    produtos.append({'nome': G['nome'], 'setor': G['setor'], **({'combinar': True} if '' in G['op'] and re.match('luva|caneleira', k) else {}),
+                     'opcoes': sorted(G['op'].values(), key=lambda o: TAM.index(o['tam']) if o['tam'] in TAM else 99)})
 ped = app.get('pedidos') or {}
 g = {'segredo': app['segredo'], 'pix': geral.get('pixChave') or '', 'turmas': turmas, 'produtos': produtos, 'avisos': [x for x in (app.get('avisos') or []) if x.get('titulo')],
      'eventos': sorted((x for x in (app.get('eventos') or []) if x.get('titulo') and x.get('data') and (x.get('ate') or x['data']) >= hoje), key=lambda x: x['data'] + (x.get('hora') or '')),
