@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#111111">
+<title>Check-in | CT Gordex - Barão</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#111;color:#f5f5f5;font:18px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:440px;margin:0 auto;padding:28px 20px 40px}
+header{display:flex;align-items:center;gap:14px;margin-bottom:28px}
+header img{width:64px;height:64px;object-fit:contain}
+header b{display:block;font-size:19px}
+header span{color:#b9b9b9;font-size:16px}
+h1{font-size:28px;line-height:1.2;margin:0 0 8px}
+p{margin:0 0 18px;color:#d0d0d0}
+label{display:block;font-weight:600;margin:0 0 8px}
+input{width:100%;font:inherit;font-size:24px;padding:14px;border-radius:10px;border:2px solid #6b6b6b;background:#1d1d1d;color:#fff;margin-bottom:16px}
+input.pin{font-size:36px;letter-spacing:.4em;text-align:center}
+button{display:block;width:100%;font:inherit;font-weight:700;padding:16px;border-radius:10px;border:0;background:#c8171e;color:#fff;margin-bottom:12px;cursor:pointer;text-align:left}
+button.c{text-align:center}
+button small{display:block;font-weight:400;font-size:16px}
+button.alt{background:#262626;border:1px solid #6b6b6b}
+button.link{background:none;color:#ddd;text-decoration:underline;font-weight:400;text-align:center;padding:12px}
+button:disabled{opacity:.6}
+input:focus-visible,button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.erro{color:#ff9d9d;font-weight:600;min-height:1.4em;margin:0 0 10px}
+.ok{background:#14612f;border-radius:12px;padding:24px 20px;margin-bottom:18px}
+.ok p{color:#fff;margin:0}
+</style>
+</head>
+<body>
+<main>
+  <header><img src="../logo.png" alt=""><div><b>CT Gordex - Barão</b><span>Check-in</span></div></header>
+  <section id="tela" aria-live="polite"></section>
+</main>
+<script>
+const URL_BASE = 'https://yubvhsigntiewifignzs.supabase.co/rest/v1/rpc/';
+const CHAVE = 'sb_publishable_JSI0WitTjy7vvHv1_RmcFA_c3aYGsQw'; // chave pública: só permite chamar as funções de check-in
+const codigo = new URLSearchParams(location.hash.slice(1)).get('c') || '';
+const tela = document.getElementById('tela');
+const ERROS = {
+  codigo: 'Este QR code não vale mais. Aponte a câmera para o cartaz da academia.',
+  limite: 'Muitas tentativas seguidas. Espere 10 minutos ou avise o professor.',
+  pin: 'Digite os 4 números.',
+  telefone: 'Confira o celular: DDD + número.',
+  turma: 'Essa aula não está na grade de hoje. Escolha outra.',
+  aluno: 'Não encontrei esse cadastro. Comece de novo.',
+  nome: 'Digite seu nome completo.',
+  rede: 'Sem conexão. Confira a internet e tente de novo.'
+};
+const mem = {
+  get() { try { return localStorage.getItem('gordex_pin') || ''; } catch { return ''; } },
+  set(v) { try { v ? localStorage.setItem('gordex_pin', v) : localStorage.removeItem('gordex_pin'); } catch {} }
+};
+function el(tag, props, ...filhos) {
+  const e = Object.assign(document.createElement(tag), props || {});
+  e.append(...filhos.filter(x => x != null));
+  return e;
+}
+const mostrar = (...x) => tela.replaceChildren(...x.filter(y => y != null));
+const digitos = s => { const d = s.replace(/\D/g, ''); return d.length > 11 && d.startsWith('55') ? d.slice(2) : d; };
+
+async function chamar(fn, dados) {
+  try {
+    const r = await fetch(URL_BASE + fn, { method: 'POST', headers: { apikey: CHAVE, 'Content-Type': 'application/json' }, body: JSON.stringify(dados) });
+    if (!r.ok) return { erro: 'rede' };
+    return await r.json();
+  } catch { return { erro: 'rede' }; }
+}
+
+function telaPin(msg) {
+  const erro = el('p', { className: 'erro' }, msg || '');
+  const inp = el('input', { id: 'pin', className: 'pin', inputMode: 'numeric', pattern: '[0-9]*', autocomplete: 'off', maxLength: 4, value: mem.get() });
+  const bt = el('button', { className: 'c', type: 'submit' }, 'Continuar');
+  const f = el('form', { noValidate: true }, el('h1', null, 'Chegou para treinar?'), el('p', null, 'Seu PIN são os 4 últimos números do celular do seu cadastro.'),
+    el('label', { htmlFor: 'pin' }, 'PIN'), inp, erro, bt);
+  f.onsubmit = e => { e.preventDefault(); identificar(inp.value.trim(), erro, bt); };
+  mostrar(f);
+}
+
+async function identificar(pin, erro, bt) {
+  if (!/^\d{4}$/.test(pin)) { erro.textContent = ERROS.pin; return; }
+  bt.disabled = true; erro.textContent = '';
+  const r = await chamar('checkin_identificar', { p_codigo: codigo, p_pin: pin });
+  bt.disabled = false;
+  if (r.erro) { erro.textContent = ERROS[r.erro] || ERROS.rede; return; }
+  if (!r.alunos.length) telaNome(r.turmas);
+  else if (r.alunos.length === 1) telaAula(pin, r.turmas, r.alunos[0]);
+  else mostrar(el('h1', null, 'Quem vai treinar?'), ...r.alunos.map(a => el('button', { onclick: () => telaAula(pin, r.turmas, a) }, a.nome)), voltar());
+}
+
+const voltar = () => el('button', { className: 'link', onclick: () => { mem.set(''); telaPin(); } }, 'Usar outro PIN');
+
+function telaNome(turmas) {
+  const erro = el('p', { className: 'erro' });
+  const inp = el('input', { id: 'nome', autocomplete: 'name', maxLength: 80 });
+  const cel = el('input', { id: 'tel', type: 'tel', autocomplete: 'tel' });
+  const f = el('form', { noValidate: true }, el('h1', null, 'Não achei esse PIN'), el('p', null, 'Sem problema: preencha seus dados e a academia atualiza o seu cadastro.'),
+    el('label', { htmlFor: 'nome' }, 'Nome completo'), inp,
+    el('label', { htmlFor: 'tel' }, 'Celular com DDD (criança: do responsável)'), cel, erro, el('button', { className: 'c', type: 'submit' }, 'Continuar'));
+  f.onsubmit = e => { e.preventDefault(); const n = inp.value.trim(), t = digitos(cel.value); if (n.length < 3) erro.textContent = ERROS.nome; else if (t.length < 10 || t.length > 11) erro.textContent = ERROS.telefone; else telaAula(null, turmas, { id: null, nome: n.split(/\s+/)[0], completo: n, tel: t }); };
+  mostrar(f, voltar());
+}
+
+function telaAula(pin, turmas, aluno, todas) {
+  const erro = el('p', { className: 'erro' });
+  const agora = turmas.filter(t => t.agora);
+  const lista = todas || !agora.length ? turmas : agora;
+  const botoes = [...lista, { id: 'personal', nome: 'Personal', inicio: '' }].map(t => el('button', { className: t.agora ? '' : 'alt', onclick: () => confirmar(t) },
+    t.nome, t.inicio ? el('small', null, t.inicio + ' às ' + t.fim) : null));
+  async function confirmar(t) {
+    botoes.forEach(b => b.disabled = true); erro.textContent = '';
+    const r = await chamar('checkin_confirmar', { p_codigo: codigo, p_turma: t.id, p_pin: pin, p_aluno: aluno.id, p_nome: aluno.completo || null, p_telefone: aluno.tel || null });
+    botoes.forEach(b => b.disabled = false);
+    if (!r.ok) { erro.textContent = ERROS[r.erro] || ERROS.rede; return; }
+    if (pin) mem.set(pin);
+    mostrar(el('div', { className: 'ok' }, el('h1', null, r.repetido ? 'Você já fez check-in, ' + aluno.nome + '.' : 'Presença registrada, ' + aluno.nome + '!'),
+      el('p', null, t.nome + (t.inicio ? ', ' + t.inicio : ''))), el('p', null, 'Bom treino!'), el('button', { className: 'link', onclick: () => { mem.set(''); telaPin(); } }, 'Registrar outra pessoa'));
+  }
+  mostrar(el('h1', null, 'Oi, ' + aluno.nome + '!'), el('p', null, 'Toque na aula que você vai fazer.'), erro, ...botoes,
+    lista.length < turmas.length ? el('button', { className: 'link', onclick: () => telaAula(pin, turmas, aluno, true) }, 'Ver as outras aulas de hoje') : null, voltar());
+}
+
+if (codigo) telaPin();
+else mostrar(el('h1', null, 'Abra pelo QR code'), el('p', null, 'Para fazer check-in, aponte a câmera do celular para o cartaz na academia.'));
+</script>
+</body>
+</html>
