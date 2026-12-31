@@ -99,11 +99,12 @@ var APP_FECHADAS = {
     return {};
   },
   pediraula: function (d, cel, al) {                                             // aula avulsa (só da modalidade que não faz) ou personal; a academia confirma
-    var x = (appGeral_().aulas || []).filter(function (y) { return y.id === d.aula; })[0], q = String(d.quando || '').trim().slice(0, 120);
+    var x = (appGeral_().aulas || []).filter(function (y) { return y.id === d.aula; })[0], q = String(d.quando || '').trim().slice(0, 120), n = Math.round(+(d.qtd || 1));
     if (!x || (x.tipo === 'avulsa' && al.modalidades.indexOf(x.mod) >= 0)) erro_('produto');
+    if (!(n >= 1 && n <= (x.tipo === 'personal' ? 8 : 1))) erro_('produto');       // personal se vende por aula: de 1 a 8 por pedido
     if (!q) erro_('quando');
     if (appAbertos_().filter(function (y) { return y.aluno === al.id && y.tipo === 'aula'; }).length >= 5) erro_('muitos');
-    appPede_(al, 'aula', { aula: x.id, tipo: x.tipo, mod: x.mod, nome: (x.tipo === 'avulsa' ? 'Aula avulsa de ' : 'Personal de ') + x.mod, total: x.preco, pacote: x.pacote || 0, quando: q });
+    appPede_(al, 'aula', { aula: x.id, tipo: x.tipo, mod: x.mod, nome: (x.tipo === 'avulsa' ? 'Aula avulsa de ' : 'Personal de ') + x.mod, qtd: n, preco: x.preco, total: x.preco * n, quando: q });
     return {};
   },
   cancelar: function (d, cel, al) {
@@ -198,7 +199,7 @@ function appTudo_(cel) {
       o.checkins = ch.sort(function (x, y) { return (x.data + x.hora) < (y.data + y.hora) ? -1 : 1; });
       o.vou = minhas[a.id] || []; o.fixas = fixas[a.id] || [];
       o.pedidos = ped.filter(function (p) { return p.aluno === a.id; }).map(function (p) {
-        var x = JSON.parse(p.detalhe); return { id: p.id, tipo: p.tipo, nome: x.nome, qtd: x.qtd, total: x.total, encomenda: x.encomenda, pacote: x.pacote, quando: x.quando, pagamento: x.pagamento };
+        var x = JSON.parse(p.detalhe); return { id: p.id, tipo: p.tipo, nome: x.nome, qtd: x.qtd, total: x.total, encomenda: x.encomenda, quando: x.quando, pagamento: x.pagamento };
       });
       return o;
     })
