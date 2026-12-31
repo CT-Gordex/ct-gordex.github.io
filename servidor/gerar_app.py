@@ -1,0 +1,113 @@
+"""Monta o arquivo de dados que o servidor do app dos alunos lê.
+uso: python3 -I gerar_app.py saida.json alunos pagamentos vendas presencas turmas planos produtos config
+Os oito últimos são a saída de db_list (as_file) do Gordex Studio. Grava saida.json e imprime o título do arquivo a criar no Drive.
+Só entram alunos ativos com celular. CPF, saúde, observações e notas internas dos pagamentos não saem do Studio."""
+import calendar, datetime, hashlib, json, re, sys, unicodedata
+
+def ler(p):
+    o = {}
+    for l in open(p, encoding='utf-8'):
+        if '{' not in l: continue
+        try: x = json.loads(l[l.index('{'):])
+        except ValueError: continue
+        if 'id' in x and 'data' in x: o[x['id']] = x['data'] or {}
+    return o
+def dig(s):
+    d = re.sub(r'\D', '', str(s or ''))
+    return d[2:] if len(d) > 11 and d.startswith('55') else d
+def fone(*vs):
+    for v in vs:
+        d = dig(v)
+        if len(d) in (10, 11): return d
+        m = re.search(r'\(?\d{2}\)?[\s.-]?9?\d{4}[\s.-]?\d{4}', str(v or ''))
+        if m: return dig(m[0])
+    return ''
+
+saida, *ps = sys.argv[1:]
+A, PG, VD, PR, TU, PL, PD, CF = map(ler, ps)
+hoje = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=3)).date().isoformat()
+app, geral = CF.get('app', {}), CF.get('geral', {})
+if not app.get('segredo'): sys.exit('Falta o segredo do app: abra a aba App dos alunos no Gordex Studio uma vez.')
+jj = lambda m: m[:4].lower() == 'jiu-'
+turmas = [{'id': i, 'd': t['dia'], 'i': t['inicio'], 'f': t['fim'], 'm': 'Jiu-Jitsu' if jj(t['modalidade']) else 'Kickboxing',
+           'r': 'Turma do ' + (t.get('instrutor') or 'parceiro') if t.get('parceiro') else t.get('rotulo') or '', 'v': t.get('vigenciaInicio') or ''}
+          for i, t in TU.items() if not t.get('vigenciaFim') or t['vigenciaFim'] >= hoje]
+turmas.sort(key=lambda t: (t['d'], t['i'], t['m']))
+out = []
+for i, a in sorted(A.items()):
+    if a.get('status') != 'ativo' or not a.get('nome'): continue
+    nasc = a.get('nascimento') or ''
+    menor = nasc[:10] > str(int(hoje[:4]) - 18) + hoje[4:] if nasc else bool(a.get('menor'))
+    resp = a.get('responsavelNome') or (a.get('responsavel') if menor else '') or ''
+    contato = fone(a.get('responsavelTelefone'), a.get('responsavel'), a.get('celular')) if menor else fone(a.get('celular'))
+    if not contato: continue
+    mods = ' '.join(a.get('modalidades') or []).lower()
+    k, j = 'kick' in mods, 'jiu' in mods
+    def serve(t):
+        T = TU[t['id']]
+        if bool(T.get('parceiro')) != bool(a.get('turmaParceiro')): return False
+        if t['r'] == 'Sub 17' and not menor: return False
+        if t['r'] == 'Feminina' and a.get('genero') != 'Feminino': return False
+        return j if t['m'] == 'Jiu-Jitsu' else k
+    plano = PL.get(a.get('planoId'), {})
+    cond = a.get('condicao') or ('bolsista' if a.get('bolsista') else 'normal')
+    valor = a.get('valorEspecial') or plano.get('valor') or 0
+    if cond == 'isento' or (cond == 'bolsista' and not a.get('valorEspecial')): valor = 0
+    if cond == 'desconto' and a.get('descontoPct'): valor = round(valor * (100 - min(100, a['descontoPct'])) / 100, 2)
+    # planoInicio é preenchido pela Ingrid; dataInicio e cadastradoEm não servem (foram alterados na importação)
+    ini, meses, fim = a.get('planoInicio') or '', plano.get('meses') or 0, ''
+    if ini and meses > 1:
+        y, m, d = map(int, ini.split('-')); y, m = y + (m - 1 + meses) // 12, (m - 1 + meses) % 12 + 1
+        fim = '%04d-%02d-%02d' % (y, m, min(d, calendar.monthrange(y, m)[1]))
+    pags = []
+    for mes in sorted(PG, reverse=True):
+        for key, p in (PG[mes].get('itens') or {}).items():
+            if p.get('alunoId') != i or p.get('status') in ('cancelado', 'isento'): continue
+            pago = p.get('status') == 'pago'
+            pags.append({'id': mes + '/' + key, 'mes': mes, 'tipo': {'avulso': 'Avulso', 'personal': 'Personal'}.get(p.get('tipo'), 'Mensalidade'),
+                         'valor': (p.get('valorPago') if pago and p.get('valorPago') is not None else p.get('valor')) or 0, 'venc': p.get('vencimento') or '',
+                         **({'pago': p.get('pagoEm') or p.get('vencimento') or '', 'forma': p.get('forma') or ''} if pago else {})})
+    compras = [{'nome': v.get('nome'), 'qtd': v.get('qtd') or 1, 'total': v.get('total') or 0, 'data': v.get('data') or ''}
+               for m in VD.values() for v in (m.get('itens') or {}).values() if v.get('alunoId') == i and v.get('status') != 'cancelado']
+    compras.sort(key=lambda c: c['data'], reverse=True)
+    chk = []
+    for ds, m in PR.items():
+        for p in (m.get('itens') or {}).values():
+            if p.get('alunoId') != i or p.get('removido') or p.get('visita'): continue
+            T = TU.get(p.get('turmaId'))
+            chk.append({'data': ds, 'hora': p.get('hora') or (T or {}).get('inicio') or '', 'aula': 'Personal' if p.get('turmaId') == 'personal' else 'Jiu-Jitsu' if T and jj(T['modalidade']) else 'Kickboxing' if T else 'Treino'})
+    grad = [n + ': ' + a[c] for n, c, tem in (('Kickboxing', 'gradKick', k), ('Jiu-Jitsu', 'gradJJ', j)) if tem and a.get(c)]
+    out.append({'id': i, 'contato': contato, 'nome': a['nome'], **({'titular': resp} if resp else {}), 'pin': dig(a.get('celular'))[-4:],
+                'celular': dig(a.get('celular')), 'email': a.get('email') or '', 'endereco': a.get('endereco') or '', 'emergencia': a.get('emergencia') or '',
+                'nascimento': nasc, 'responsavel': resp, 'grad': '. '.join(grad), 'inicio': ini, 'fim': fim, 'dia': a.get('vencimentoDia') or 0,
+                'plano': plano.get('nome') or '', 'valor': valor, 'recorrente': 'Cartão recorrente' in (a.get('formasPagamento') or []),
+                'modalidades': [n for n, t in (('Kickboxing', k), ('Jiu-Jitsu', j), ('Personal', 'personal' in mods)) if t], 'personal': 'personal' in mods,
+                'turmas': [t['id'] for t in turmas if serve(t)], 'pagamentos': pags, 'compras': compras, 'checkins': chk})
+if len(out) < 20: sys.exit('Lista curta demais (%d): leitura incompleta? Não enviar.' % len(out))
+# uma linha por produto, com os tamanhos dentro ("Camiseta M" e "Camiseta Clássica G" viram "Camiseta")
+TAM = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'XGG']
+grupos = {}
+for i, p in PD.items():
+    if p.get('ativo') is False or not (p.get('preco') or 0) > 0 or not (p.get('estoque') or 0) > 0: continue
+    et, ts = p.get('estoqueTam') or {}, p.get('tamanhos') or []
+    nome = p['nome'].strip()
+    fim = nome.split()[-1]
+    if fim in TAM and len(nome.split()) > 1:
+        nome = ' '.join(nome.split()[:-1]); ts = ts or [fim]
+        nome = re.sub(r'\s+cl[áa]ssica$', '', nome, flags=re.I)
+    for t in ts or ['']:
+        if t and t in et and not et[t] > 0: continue
+        grupos.setdefault(nome.lower(), {'nome': nome, 'opcoes': []})['opcoes'].append({'id': i + ('|' + t if t else ''), 'tam': t, 'preco': p['preco']})
+produtos = sorted(grupos.values(), key=lambda g: unicodedata.normalize('NFD', g['nome'].lower()))
+for g in produtos: g['opcoes'].sort(key=lambda o: TAM.index(o['tam']) if o['tam'] in TAM else 99)
+ped = app.get('pedidos') or {}
+g = {'segredo': app['segredo'], 'pix': geral.get('pixChave') or '', 'turmas': turmas, 'produtos': produtos, 'avisos': [x for x in (app.get('avisos') or []) if x.get('titulo')],
+     'eventos': sorted((x for x in (app.get('eventos') or []) if x.get('titulo') and x.get('data') and (x.get('ate') or x['data']) >= hoje), key=lambda x: x['data'] + (x.get('hora') or '')),
+     **({'local': app['local']} if (app.get('local') or {}).get('lat') else {}),
+     'fechados': sorted(i for i, p in ped.items() if p.get('feito'))}
+txt = json.dumps({'geral': g, 'alunos': out}, ensure_ascii=False, separators=(',', ':'))
+open(saida, 'w', encoding='utf-8').write(txt)
+maior = max(len(json.dumps(a)) for a in out)
+if maior > 45000: sys.exit('Ficha grande demais para a planilha (%d)' % maior)
+print('gordex-app-dados ' + hashlib.sha256(txt.encode()).hexdigest()[:10])
+print('alunos no app: %d; contas: %d; maior ficha: %d' % (len(out), len({a['contato'] for a in out}), maior), file=sys.stderr)
