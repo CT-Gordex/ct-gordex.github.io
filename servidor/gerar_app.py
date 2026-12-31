@@ -30,7 +30,7 @@ app, geral = CF.get('app', {}), CF.get('geral', {})
 if not app.get('segredo'): sys.exit('Falta o segredo do app: abra a aba App dos alunos no Gordex Studio uma vez.')
 jj = lambda m: m[:4].lower() == 'jiu-'
 turmas = [{'id': i, 'd': t['dia'], 'i': t['inicio'], 'f': t['fim'], 'm': 'Jiu-Jitsu' if jj(t['modalidade']) else 'Kickboxing',
-           'r': 'Turma do ' + (t.get('instrutor') or 'parceiro') if t.get('parceiro') else t.get('rotulo') or '', 'v': t.get('vigenciaInicio') or ''}
+           'r': '' if t.get('parceiro') else t.get('rotulo') or '', 'p': (t.get('instrutor') or '').strip(), 'v': t.get('vigenciaInicio') or ''}
           for i, t in TU.items() if not t.get('vigenciaFim') or t['vigenciaFim'] >= hoje]
 turmas.sort(key=lambda t: (t['d'], t['i'], t['m']))
 out = []
@@ -113,8 +113,15 @@ for k, G in sorted(grupos.items(), key=lambda x: (x[1]['setor'] != 'Uniforme', x
         for t in ROUPA: G['op'].setdefault(t, {'id': (G['base'] or 'enc-' + k.replace(' ', '-')) + '|' + t, 'tam': t, 'preco': G['preco'], 'est': 0})
     produtos.append({'nome': G['nome'], 'setor': G['setor'], **({'combinar': True} if '' in G['op'] and re.match('luva|caneleira', k) else {}),
                      'opcoes': sorted(G['op'].values(), key=lambda o: TAM.index(o['tam']) if o['tam'] in TAM else 99)})
+# aulas vendidas na loja: avulsa e personal, com o valor da aba Planos do Gordex Studio
+aulas = []
+for i, p in sorted(PL.items(), key=lambda x: x[1].get('ordem') or 0):
+    if p.get('ativo') is False or not (p.get('valor') or 0) > 0 or p.get('tipo') not in ('avulso', 'personal'): continue
+    n = chave(p['nome']); ms = [m for m, c in (('Kickboxing', 'kick'), ('Jiu-Jitsu', 'jiu')) if c in n] or ['Kickboxing', 'Jiu-Jitsu']
+    pac = re.search(r'(\d+)x/mes', n)
+    for m in ms: aulas.append({'id': i + '|' + m, 'tipo': 'avulsa' if p['tipo'] == 'avulso' else 'personal', 'mod': m, 'preco': p['valor'], **({'pacote': int(pac[1])} if pac else {})})
 ped = app.get('pedidos') or {}
-g = {'segredo': app['segredo'], 'pix': geral.get('pixChave') or '', 'turmas': turmas, 'produtos': produtos, 'avisos': [x for x in (app.get('avisos') or []) if x.get('titulo')],
+g = {'segredo': app['segredo'], 'pix': geral.get('pixChave') or '', 'turmas': turmas, 'produtos': produtos, 'aulas': aulas, 'avisos': [x for x in (app.get('avisos') or []) if x.get('titulo')],
      'eventos': sorted((x for x in (app.get('eventos') or []) if x.get('titulo') and x.get('data') and (x.get('ate') or x['data']) >= hoje), key=lambda x: x['data'] + (x.get('hora') or '')),
      **({'local': app['local']} if (app.get('local') or {}).get('lat') else {}),
      'fechados': sorted(i for i, p in ped.items() if p.get('feito'))}
