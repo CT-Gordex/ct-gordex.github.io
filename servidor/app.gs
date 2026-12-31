@@ -194,7 +194,7 @@ function appConvite_(c) {
   var em = parseInt(m[2], 36), agora = Date.now();
   if (em > agora + 600000 || agora - em > APP_DIAS_CONVITE * 864e5) erro_('vencido');
   var al = appLer_('dados').filter(function (l) { return l.id === m[1]; })[0];
-  if (!al || !al.contato) erro_('convite');
+  if (!al || !al.contato) erro_('espera');                                      // link certo, mas o aluno ainda não veio do Gordex Studio (ou ficou inativo)
   var ac = appLer_('acessos').filter(function (l) { return l.contato === al.contato; })[0];
   if (ac && +ac.convite >= em) erro_('usado');
   return { contato: al.contato, emitido: em, aluno: JSON.parse(al.json) };
