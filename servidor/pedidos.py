@@ -1,4 +1,4 @@
-"""Leva os pedidos do app dos alunos e quem já criou senha para o Gordex Studio.
+"""Leva os pedidos do app dos alunos e quem já criou senha para o Gordex Studio, e a lista de quem já está no app.
 uso: python3 -I pedidos.py planilha.xlsx config dados.json   (config: saída de db_list; dados.json: gerado por gerar_app.py)
 Imprime o JSON a mesclar (op merge) em config/app, ou {} se não há nada novo. Nunca devolve senhas nem sessões."""
 import json, sys
@@ -21,6 +21,10 @@ for p in aba(wb, 'App pedidos'):
     if p['situacao'] == 'cancelado' and p['id'] in tem and not tem[p['id']].get('feito'):
         novo[p['id']] = {'feito': p['quando'], 'cancelado': True}
 contas = {a['contato']: a['criado'] for a in aba(wb, 'App acessos') if a.get('senha')}
-senha = {a['id']: contas[a['contato']] for a in json.load(open(sys.argv[3], encoding='utf-8'))['alunos'] if a['contato'] in contas}
+alunos = json.load(open(sys.argv[3], encoding='utf-8'))['alunos']
+senha = {a['id']: contas[a['contato']] for a in alunos if a['contato'] in contas}
 senha = {i: d for i, d in senha.items() if (app.get('comSenha') or {}).get(i) != d}
-print(json.dumps({**({'pedidos': novo} if novo else {}), **({'comSenha': senha} if senha else {})}, ensure_ascii=False, indent=1))
+# noApp: quem já está no app e com que celular; o Gordex Studio só libera o link de quem está aqui
+foi, vai = app.get('noApp') or {}, {a['id']: a['contato'] for a in alunos}
+muda = {**{i: c for i, c in vai.items() if foi.get(i) != c}, **{i: {'__delete__': True} for i in foi if i not in vai}}
+print(json.dumps({**({'noApp': muda} if muda else {}), **({'pedidos': novo} if novo else {}), **({'comSenha': senha} if senha else {})}, ensure_ascii=False, indent=1))

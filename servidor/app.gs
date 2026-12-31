@@ -81,10 +81,10 @@ var APP_FECHADAS = {
   },
   reservar: function (d, cel, al) {
     var p = null, q = Math.round(+d.qtd);
-    appGeral_().produtos.forEach(function (y) { y.opcoes.forEach(function (o) { if (o.id === d.produto) p = { id: o.id, nome: y.nome + (o.tam ? ', ' + o.tam : ''), preco: o.preco }; }); });
+    appLoja_(appGeral_(), appAbertos_()).forEach(function (y) { y.opcoes.forEach(function (o) { if (o.id === d.produto) p = { id: o.id, nome: y.nome + (o.tam ? ', ' + o.tam : ''), preco: o.preco, tem: o.tem }; }); });
     if (!p || !(q >= 1 && q <= 3)) erro_('produto');
     if (appLer_('pedidos').filter(function (y) { return y.aluno === al.id && y.tipo === 'reserva' && y.situacao === 'novo'; }).length >= 20) erro_('muitos');
-    appPede_(al, 'reserva', { produto: p.id, nome: p.nome, qtd: q, total: p.preco * q });
+    appPede_(al, 'reserva', { produto: p.id, nome: p.nome, qtd: q, total: p.preco * q, encomenda: Math.max(0, q - p.tem) });   // encomenda: quantas não há em estoque
     return {};
   },
   cancelar: function (d, cel, al) {
@@ -132,6 +132,20 @@ function appTrava_(precisa, f) {
 }
 
 /* ===== o que o aluno recebe ===== */
+function appAbertos_() {
+  var fechados = appGeral_().fechados || [];
+  return appLer_('pedidos').filter(function (p) { return p.situacao === 'novo' && fechados.indexOf(p.id) < 0; });
+}
+// tem = quantos dá para retirar já (até 3): o estoque menos o que outros alunos reservaram. Zero = só por encomenda.
+function appLoja_(g, ped) {
+  var preso = {};
+  ped.forEach(function (p) { if (p.tipo !== 'reserva') return; var x = JSON.parse(p.detalhe); preso[x.produto] = (preso[x.produto] || 0) + x.qtd - (x.encomenda || 0); });
+  return g.produtos.map(function (y) {
+    return { nome: y.nome, setor: y.setor || '', combinar: !!y.combinar, opcoes: y.opcoes.map(function (o) {
+      return { id: o.id, tam: o.tam, preco: o.preco, tem: Math.max(0, Math.min(3, (o.est == null ? 3 : o.est) - (preso[o.id] || 0))) };
+    }) };
+  });
+}
 function appTudo_(cel) {
   var g = appGeral_(), t = appAgora_(), fim = appSoma_(t.data, 6), qtd = {}, meus = appAlunos_(cel), minhas = {}, fixas = {}, vem = {}, pode = {};
   appLer_('dados').forEach(function (l) { if (l.id !== '_geral') JSON.parse(l.json).turmas.forEach(function (x) { pode[l.id + ' ' + x] = 1; }); });   // só alunos ativos e ainda nessa turma
@@ -150,13 +164,13 @@ function appTudo_(cel) {
     var i = q.indexOf('|'), a = q.slice(0, i), k = q.slice(i + 1);
     qtd[k] = (qtd[k] || 0) + 1; (minhas[a] = minhas[a] || []).push(k);
   });
-  var fechados = g.fechados || [], ped = appLer_('pedidos').filter(function (p) { return p.situacao === 'novo' && fechados.indexOf(p.id) < 0; });
+  var ped = appAbertos_();
   var feitos = {};
   appCheckins_().getDataRange().getDisplayValues().slice(1).forEach(function (l) {
     if (l[6] === 'ok') (feitos[l[2]] = feitos[l[2]] || []).push({ data: l[0], hora: l[1], aula: l[5] });
   });
   return {
-    hoje: t.data, agora: t.hora, pix: g.pix, turmas: g.turmas, produtos: g.produtos, avisos: g.avisos || [], eventos: (g.eventos || []).filter(function (x) { return (x.ate || x.data) >= t.data; }), confirmados: qtd, checkinApp: !!g.local,
+    hoje: t.data, agora: t.hora, pix: g.pix, turmas: g.turmas, produtos: appLoja_(g, ped), avisos: g.avisos || [], eventos: (g.eventos || []).filter(function (x) { return (x.ate || x.data) >= t.data; }), confirmados: qtd, checkinApp: !!g.local,
     alunos: meus.map(function (a) {
       var o = {}; ['id', 'nome', 'celular', 'email', 'endereco', 'emergencia', 'nascimento', 'responsavel', 'grad', 'inicio', 'fim', 'dia', 'plano', 'valor', 'modalidades', 'turmas', 'personal', 'recorrente', 'pagamentos', 'compras'].forEach(function (k) { o[k] = a[k]; });
       var ch = (feitos[a.id] || []).slice();                                    // os do Studio que não estão na planilha (chamada feita à mão)
@@ -164,7 +178,7 @@ function appTudo_(cel) {
       o.checkins = ch.sort(function (x, y) { return (x.data + x.hora) < (y.data + y.hora) ? -1 : 1; });
       o.vou = minhas[a.id] || []; o.fixas = fixas[a.id] || [];
       o.pedidos = ped.filter(function (p) { return p.aluno === a.id; }).map(function (p) {
-        var x = JSON.parse(p.detalhe); return { id: p.id, tipo: p.tipo, nome: x.nome, qtd: x.qtd, total: x.total, pagamento: x.pagamento };
+        var x = JSON.parse(p.detalhe); return { id: p.id, tipo: p.tipo, nome: x.nome, qtd: x.qtd, total: x.total, encomenda: x.encomenda, pagamento: x.pagamento };
       });
       return o;
     })
@@ -180,7 +194,7 @@ function appConvite_(c) {
   var em = parseInt(m[2], 36), agora = Date.now();
   if (em > agora + 600000 || agora - em > APP_DIAS_CONVITE * 864e5) erro_('vencido');
   var al = appLer_('dados').filter(function (l) { return l.id === m[1]; })[0];
-  if (!al || !al.contato) erro_('convite');
+  if (!al || !al.contato) erro_('espera');                                      // link certo, mas o aluno ainda não veio do Gordex Studio (ou ficou inativo)
   var ac = appLer_('acessos').filter(function (l) { return l.contato === al.contato; })[0];
   if (ac && +ac.convite >= em) erro_('usado');
   return { contato: al.contato, emitido: em, aluno: JSON.parse(al.json) };
