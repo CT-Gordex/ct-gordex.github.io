@@ -101,7 +101,8 @@ if len(out) < 20: sys.exit('Lista curta demais (%d): leitura incompleta? Não en
 # Loja: só uniforme e equipamento (a categoria do produto decide); bebida, lanche e outros ficam no balcão.
 # Uma linha por produto, com os tamanhos dentro ("Camiseta M" e "Camiseta Clássica G" viram "Camiseta").
 # est = quantos há daquele tamanho; 0 aparece no app como encomenda.
-TAM = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'EXGG', 'XGG']
+TAM = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'XGG', 'EXGG']
+ORDEM = TAM + ['Infantil ' + t for t in ('P', 'M', 'G', '2', '4', '6', '8', '10', '12')]
 ROUPA = TAM[:5]                                          # oferecidos em toda peça de uniforme, mesmo sem estoque
 SETOR = {'uniforme': 'Uniforme', 'equipamento': 'Equipamento', 'acessorio': 'Equipamento', 'acessorios': 'Equipamento'}
 chave = lambda s: ''.join(c for c in unicodedata.normalize('NFD', s.strip().lower()) if not unicodedata.combining(c))
@@ -129,7 +130,7 @@ for k, G in sorted(grupos.items(), key=lambda x: (x[1]['setor'] != 'Uniforme', x
     if G['setor'] == 'Uniforme' and '' not in G['op']:
         for t in ROUPA: G['op'].setdefault(t, {'id': (G['base'] or 'enc-' + k.replace(' ', '-')) + '|' + t, 'tam': t, 'preco': G['preco'], 'est': 0})
     produtos.append({'nome': G['nome'], 'setor': G['setor'], **({'foto': G['foto']} if G.get('foto') else {}), **({'combinar': True} if '' in G['op'] and re.match('luva|caneleira', k) else {}),
-                     'opcoes': sorted(G['op'].values(), key=lambda o: TAM.index(o['tam']) if o['tam'] in TAM else 99)})
+                     'opcoes': sorted(G['op'].values(), key=lambda o: ORDEM.index(o['tam']) if o['tam'] in ORDEM else 99)})
 # aulas vendidas na loja: avulsa e personal, com o valor da aba Planos do Gordex Studio
 aulas = []
 for i, p in sorted(PL.items(), key=lambda x: x[1].get('ordem') or 0):
