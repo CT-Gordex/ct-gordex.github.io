@@ -33,6 +33,20 @@ turmas = [{'id': i, 'd': t['dia'], 'i': t['inicio'], 'f': t['fim'], 'm': 'Jiu-Ji
            'r': '' if t.get('parceiro') else t.get('rotulo') or '', 'p': (t.get('instrutor') or '').strip(), 'v': t.get('vigenciaInicio') or ''}
           for i, t in TU.items() if not t.get('vigenciaFim') or t['vigenciaFim'] >= hoje]
 turmas.sort(key=lambda t: (t['d'], t['i'], t['m']))
+def cpf_ok(s):
+    c = dig(s)
+    return len(c) == 11 and len(set(c)) > 1 and all(sum(int(c[i]) * (n + 1 - i) for i in range(n)) * 10 % 11 % 10 == int(c[n]) for n in (9, 10))
+def faltam(a, menor):
+    """Nomes dos campos vazios na ficha: o app pede só estes ao aluno. Nunca leva os valores."""
+    f = [k for k in ('nascimento', 'genero', 'celular', 'endereco', 'emergencia') if not a.get(k)]
+    if not cpf_ok(a.get('cpf')): f.append('cpf')
+    if not (a.get('email') or (menor and a.get('responsavelEmail'))): f.append('email')
+    if menor:
+        txt = a.get('responsavel') or ''
+        if not a.get('responsavelNome') and not txt: f += ['responsavelNome', 'responsavelParentesco']
+        if not fone(a.get('responsavelTelefone'), txt): f.append('responsavelTelefone')
+        if not cpf_ok(a.get('responsavelCpf')) and not any(cpf_ok(x) for x in re.findall(r'\d{3}\.?\d{3}\.?\d{3}-?\d{2}', txt)): f.append('responsavelCpf')
+    return f
 out = []
 for i, a in sorted(A.items()):
     if a.get('status') != 'ativo' or not a.get('nome'): continue
@@ -82,7 +96,7 @@ for i, a in sorted(A.items()):
                 'nascimento': nasc, 'responsavel': resp, 'grad': '. '.join(grad), 'inicio': ini, 'fim': fim, 'dia': a.get('vencimentoDia') or 0,
                 'plano': plano.get('nome') or '', 'valor': valor, 'recorrente': 'Cartão recorrente' in (a.get('formasPagamento') or []),
                 'modalidades': [n for n, t in (('Kickboxing', k), ('Jiu-Jitsu', j), ('Personal', 'personal' in mods)) if t], 'personal': 'personal' in mods,
-                'turmas': [t['id'] for t in turmas if serve(t)], 'pagamentos': pags, 'compras': compras, 'checkins': chk})
+                'turmas': [t['id'] for t in turmas if serve(t)], 'pagamentos': pags, 'compras': compras, 'checkins': chk, 'falta': faltam(a, menor)})
 if len(out) < 20: sys.exit('Lista curta demais (%d): leitura incompleta? Não enviar.' % len(out))
 # Loja: só uniforme e equipamento (a categoria do produto decide); bebida, lanche e outros ficam no balcão.
 # Uma linha por produto, com os tamanhos dentro ("Camiseta M" e "Camiseta Clássica G" viram "Camiseta").
@@ -127,7 +141,9 @@ ped = app.get('pedidos') or {}
 g = {'segredo': app['segredo'], 'pix': geral.get('pixChave') or '', 'turmas': turmas, 'produtos': produtos, 'aulas': aulas, 'avisos': [x for x in (app.get('avisos') or []) if x.get('titulo')],
      'eventos': sorted((x for x in (app.get('eventos') or []) if x.get('titulo') and x.get('data') and (x.get('ate') or x['data']) >= hoje), key=lambda x: x['data'] + (x.get('hora') or '')),
      **({'local': app['local']} if (app.get('local') or {}).get('lat') else {}),
-     'fechados': sorted(i for i, p in ped.items() if p.get('feito'))}
+     'fechados': sorted(i for i, p in ped.items() if p.get('feito')),
+     # cancelados pela academia nos últimos 30 dias: o app mostra ao aluno
+     'cancelados': sorted(i for i, p in ped.items() if p.get('feito') and p.get('cancelado') == 'academia' and p['feito'][:10] >= (datetime.date.fromisoformat(hoje) - datetime.timedelta(days=30)).isoformat())}
 txt = json.dumps({'geral': g, 'alunos': out, 'fotos': fotos}, ensure_ascii=False, separators=(',', ':'))
 open(saida, 'w', encoding='utf-8').write(txt)
 maior = max(len(json.dumps(a)) for a in out)
