@@ -4,7 +4,7 @@
  * O Gordex Studio é a fonte: os dados chegam ao Drive num arquivo privado "gordex-app-dados ..." e são guardados na aba "App dados".
  * O check-in pode ser feito pelo QR ou pelo app. Os dois gravam na mesma aba "Check-ins". Pelo app, só com o celular perto da academia;
  * a localização serve para essa conferência e não é guardada.
- * Cada pedido precisa de uma sessão, e a resposta só traz os alunos daquela conta. CPF e saúde nunca chegam aqui.
+ * Cada pedido precisa de uma sessão, e a resposta só traz os alunos daquela conta. CPF só passa por aqui quando o aluno envia; saúde, nunca.
  */
 var APP = {
   dados: ['App dados', ['id', 'contato', 'json']],
@@ -112,10 +112,10 @@ var APP_FECHADAS = {
     return {};
   },
   dados: function (d, cel, al) {
-    var n = {}; ['celular', 'email', 'endereco', 'emergencia'].forEach(function (k) {
-      var v = String((d.novo || {})[k] || '').trim().slice(0, 200); if (v && v !== (al[k] || '')) n[k] = v;
+    // correção: só estes quatro; os outros (CPF, nascimento, responsável...) só quando faltam na ficha
+    var n = {}; ['celular', 'email', 'endereco', 'emergencia'].concat(al.falta || []).forEach(function (k) {
+      var v = String((d.novo || {})[k] || '').trim().slice(0, 200); if (v && v !== (al[k] || '')) n[k] = appCampo_(k, v);
     });
-    if (n.celular && !/^\d{10,11}$/.test(appFone_(n.celular))) erro_('celular');
     if (Object.keys(n).length) appPede_(al, 'dados', n);
     return {};
   },
@@ -185,7 +185,7 @@ function appTudo_(cel) {
     var i = q.indexOf('|'), a = q.slice(0, i), k = q.slice(i + 1);
     qtd[k] = (qtd[k] || 0) + 1; (minhas[a] = minhas[a] || []).push(k);
   });
-  var ped = appAbertos_();
+  var ped = appAbertos_(), canc = g.cancelados || [], cx = canc.length ? appLer_('pedidos').filter(function (p) { return canc.indexOf(p.id) >= 0 && (p.tipo === 'reserva' || p.tipo === 'aula'); }) : [];
   var feitos = {};
   appCheckins_().getDataRange().getDisplayValues().slice(1).forEach(function (l) {
     if (l[6] === 'ok') (feitos[l[2]] = feitos[l[2]] || []).push({ data: l[0], hora: l[1], aula: l[5] });
@@ -193,14 +193,15 @@ function appTudo_(cel) {
   return {
     hoje: t.data, agora: t.hora, ate: fim, pix: g.pix, turmas: g.turmas, produtos: appLoja_(g, ped), aulas: g.aulas || [], avisos: g.avisos || [], eventos: (g.eventos || []).filter(function (x) { return (x.ate || x.data) >= t.data; }), confirmados: qtd, checkinApp: !!g.local,
     alunos: meus.map(function (a) {
-      var o = {}; ['id', 'nome', 'celular', 'email', 'endereco', 'emergencia', 'nascimento', 'responsavel', 'grad', 'inicio', 'fim', 'dia', 'plano', 'valor', 'modalidades', 'turmas', 'personal', 'recorrente', 'pagamentos', 'compras'].forEach(function (k) { o[k] = a[k]; });
+      var o = {}; ['id', 'nome', 'celular', 'email', 'endereco', 'emergencia', 'nascimento', 'responsavel', 'grad', 'inicio', 'fim', 'dia', 'plano', 'valor', 'modalidades', 'turmas', 'personal', 'recorrente', 'pagamentos', 'compras', 'falta'].forEach(function (k) { o[k] = a[k]; });
       var ch = (feitos[a.id] || []).slice();                                    // os do Studio que não estão na planilha (chamada feita à mão)
       (a.checkins || []).forEach(function (c) { if (!ch.some(function (x) { return x.data === c.data && x.hora === c.hora; })) ch.push(c); });
       o.checkins = ch.sort(function (x, y) { return (x.data + x.hora) < (y.data + y.hora) ? -1 : 1; });
       o.vou = minhas[a.id] || []; o.fixas = fixas[a.id] || [];
       o.pedidos = ped.filter(function (p) { return p.aluno === a.id; }).map(function (p) {
-        var x = JSON.parse(p.detalhe); return { id: p.id, tipo: p.tipo, nome: x.nome, qtd: x.qtd, total: x.total, encomenda: x.encomenda, quando: x.quando, pagamento: x.pagamento };
+        var x = JSON.parse(p.detalhe); return { id: p.id, tipo: p.tipo, nome: x.nome, qtd: x.qtd, total: x.total, encomenda: x.encomenda, quando: x.quando, pagamento: x.pagamento, campos: p.tipo === 'dados' ? Object.keys(x) : undefined };   // só os nomes dos campos, nunca o CPF
       });
+      o.cancelados = cx.filter(function (p) { return p.aluno === a.id; }).map(function (p) { var x = JSON.parse(p.detalhe); return { nome: x.nome, qtd: x.qtd, total: x.total, tipo: p.tipo }; });
       return o;
     })
   };
@@ -272,6 +273,20 @@ function appMetros_(a, b) {
   var r = Math.PI / 180, x = Math.sin((b.lat - a.lat) * r / 2), y = Math.sin((b.lon - a.lon) * r / 2);
   return 12742000 * Math.asin(Math.sqrt(x * x + Math.cos(a.lat * r) * Math.cos(b.lat * r) * y * y));
 }
+// confere um dado de cadastro e devolve como deve ser gravado
+function appCampo_(k, v) {
+  var c = v.replace(/\D/g, '');
+  if (k === 'cpf' || k === 'responsavelCpf') { if (!appCpf_(c)) erro_('cpf'); return c; }
+  if (k === 'celular' || k === 'responsavelTelefone') { c = appFone_(v); if (!/^\d{10,11}$/.test(c)) erro_('celular'); return c; }
+  if (k === 'nascimento') { var x = new Date(v + 'T12:00:00Z'); if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || isNaN(x) || x.toISOString().slice(0, 10) !== v || v < '1920-01-01' || v >= appAgora_().data) erro_('nascimento'); }
+  if (k === 'genero' && ['Feminino', 'Masculino', 'Outro'].indexOf(v) < 0) erro_('genero');
+  if (k === 'email' && !/^\S+@\S+\.\S+$/.test(v)) erro_('email');
+  return v;
+}
+function appCpf_(c) {
+  if (c.length !== 11 || /^(\d)\1+$/.test(c)) return false;
+  return [9, 10].every(function (n) { for (var s = 0, i = 0; i < n; i++) s += +c[i] * (n + 1 - i); return s * 10 % 11 % 10 === +c[n]; });
+}
 function appFone_(s) { var d = String(s || '').replace(/\D/g, ''); return d.length > 11 && d.slice(0, 2) === '55' ? d.slice(2) : d; }
 function appHex_(b) { return b.map(function (x) { return ('0' + (x & 255).toString(16)).slice(-2); }).join(''); }
 function appDia_(data) { return new Date(data + 'T12:00:00Z').getUTCDay(); }
@@ -301,6 +316,13 @@ function appAtualiza_() {
       if (fl.length) af.getRange(2, 1, fl.length, 2).setNumberFormat('@').setValues(fl);
     });
     p.setProperty('app-dados', fs[0].getId());
+    // pedido já respondido no Gordex Studio: o CPF não fica guardado na planilha
+    var fe = d.geral.fechados || [];
+    appLer_('pedidos').forEach(function (y) {
+      if (y.tipo !== 'dados' || fe.indexOf(y.id) < 0) return;
+      var x = JSON.parse(y.detalhe), m = false; ['cpf', 'responsavelCpf'].forEach(function (k) { if (/\d/.test(x[k] || '')) { x[k] = 'apagado'; m = true; } });
+      if (m) appAba_('pedidos').getRange(y.linha, 6).setValue(JSON.stringify(x));
+    });
     fs.slice(1).forEach(function (f) { f.setTrashed(true); });
   } catch (e) { console.error(e); }
 }
