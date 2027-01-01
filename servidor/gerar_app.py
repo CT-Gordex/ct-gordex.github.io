@@ -138,7 +138,10 @@ for i, p in sorted(PL.items(), key=lambda x: x[1].get('ordem') or 0):
     pac = re.search(r'(\d+)x/mes', n)
     for m in ms: aulas.append({'id': i + '|' + m, 'tipo': 'avulsa' if p['tipo'] == 'avulso' else 'personal', 'mod': m, 'preco': p['valor'], **({'pacote': int(pac[1])} if pac else {})})
 ped = app.get('pedidos') or {}
-g = {'segredo': app['segredo'], 'pix': geral.get('pixChave') or '', 'turmas': turmas, 'produtos': produtos, 'aulas': aulas, 'avisos': [x for x in (app.get('avisos') or []) if x.get('titulo')],
+# comunicado com data (de/ate) só vai ao app nesse período; a execução das 23h58 já vale para o dia seguinte
+vale = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=2)).date().isoformat()
+avisos = sorted(({**x, 'em': x.get('de') or x.get('em') or ''} for x in (app.get('avisos') or []) if x.get('titulo') and (x.get('de') or '') <= vale <= (x.get('ate') or '9999')), key=lambda x: x['em'], reverse=True)
+g = {'segredo': app['segredo'], 'pix': geral.get('pixChave') or '', 'turmas': turmas, 'produtos': produtos, 'aulas': aulas, 'avisos': avisos,
      'eventos': sorted((x for x in (app.get('eventos') or []) if x.get('titulo') and x.get('data') and (x.get('ate') or x['data']) >= hoje), key=lambda x: x['data'] + (x.get('hora') or '')),
      **({'local': app['local']} if (app.get('local') or {}).get('lat') else {}),
      'fechados': sorted(i for i, p in ped.items() if p.get('feito')),
