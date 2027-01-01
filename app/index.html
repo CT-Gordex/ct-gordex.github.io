@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>App do aluno CT Gordex</title>
-<meta name="claude:search" content="Versão de teste do aplicativo dos alunos da academia CT Gordex - Barão, com pessoas fictícias. O aluno entra com celular e senha, programa as aulas, escolhe as aulas favoritas, vê comunicados e eventos e vê quantas pessoas confirmaram, vê os check-ins, mensalidades, compras, grade de horários e os próprios dados. Visual de celular em preto, vermelho e cinza. Também chamado de área do aluno ou portal do aluno.">
+<meta name="claude:search" content="Versão de teste do aplicativo dos alunos da academia CT Gordex, com pessoas fictícias. O aluno entra com celular e senha, programa as aulas, escolhe as aulas favoritas, vê comunicados e eventos e vê quantas pessoas confirmaram, vê os check-ins, mensalidades, compras, grade de horários e os próprios dados. Visual de celular em preto, vermelho e cinza. Também chamado de área do aluno ou portal do aluno.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0e0e10">
 <link rel="manifest" href="app.webmanifest">
@@ -170,7 +170,7 @@ const quando = d => d === D.hoje ? 'hoje' : d === maisDias(1) ? 'amanhã' : DIA[
 const prof = t => t.p ? 'Com ' + t.p : 'Professor a confirmar';
 const btVou = (d, t) => `<button class="chip" style="padding-inline:16px" data-a="vou" data-d="${d}" data-k="${e(t.id)}" aria-pressed="${vai(d, t)}" aria-label="${vai(d, t) ? 'Cancelar' : 'Confirmar'} ${e(t.m)} às ${t.i}">${vai(d, t) ? 'Confirmado' : 'Eu vou'}</button>`;
 /* Google Agenda: abre a tela do Google já preenchida; quem salva é o aluno, na conta dele */
-const ENDERECO = 'CT Gordex - Barão, Rua Barão de Jaguara, 1185, Cambuci, São Paulo';
+const ENDERECO = 'CT Gordex, Rua Barão de Jaguara, 1185, Cambuci, São Paulo';
 const agenda = o => 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', ctz: 'America/Sao_Paulo', location: ENDERECO, ...o });
 const semTraco = s => s.replace(/[-:]/g, '');
 const hora = (d, i, f) => `${semTraco(d)}T${semTraco(i)}00/${semTraco(d)}T${semTraco(f)}00`;
@@ -179,7 +179,7 @@ const btAg = (u, t) => `<a class="btn o" target="_blank" rel="noopener" href="${
 function fixas() {
   const g = {}; for (const t of D.turmas) if (A().fixas.includes(t.id)) (g[[t.m, t.r, t.i, t.f, t.p]] ||= []).push(t);
   return Object.values(g).map(ts => { const dias = ts.map(t => t.d); let d = D.hoje; for (let n = 0; n < 7; n++) { d = maisDias(n); if (dias.includes(wd(d)) && (n || ts[0].i > D.agora)) break; }
-    return { ts, nome: ts.map(t => DIA[t.d].slice(0, 3)).join(', ').replace(/, ([^,]*)$/, ' e $1'), url: agenda({ text: ts[0].m + (ts[0].p ? ' com ' + ts[0].p : '') + ' no CT Gordex - Barão', dates: hora(d, ts[0].i, ts[0].f), recur: 'RRULE:FREQ=WEEKLY;BYDAY=' + dias.map(x => ['SU','MO','TU','WE','TH','FR','SA'][x]).join(',') }) }; });
+    return { ts, nome: ts.map(t => DIA[t.d].slice(0, 3)).join(', ').replace(/, ([^,]*)$/, ' e $1'), url: agenda({ text: ts[0].m + (ts[0].p ? ' com ' + ts[0].p : '') + ' no CT Gordex', dates: hora(d, ts[0].i, ts[0].f), recur: 'RRULE:FREQ=WEEKLY;BYDAY=' + dias.map(x => ['SU','MO','TU','WE','TH','FR','SA'][x]).join(',') }) }; });
 }
 const agEvento = x => { const dia = n => { const y = new Date((x.ate || x.data) + 'T12:00:00Z'); y.setUTCDate(y.getUTCDate() + n); return semTraco(y.toISOString().slice(0, 10)); }; const fim = x.hora && String(Math.min(23, +x.hora.slice(0, 2) + 2)).padStart(2, '0') + ':' + (+x.hora.slice(0, 2) > 21 ? '59' : x.hora.slice(3));
   return agenda({ text: x.titulo, dates: x.hora && !x.ate ? hora(x.data, x.hora, fim) : semTraco(x.data) + '/' + dia(1), details: x.texto || '', location: x.local || ENDERECO }); };
@@ -196,13 +196,13 @@ const aviso = x => `<li><b>${e(x.titulo)}</b>${x.em ? `<br><span class="mut sm">
 
 /* ===== telas ===== */
 const V = {
-login: () => `<div class="porta"><img src="logo.png" alt="Caveira com capacete, símbolo da Gordex"><h1>CT Gordex - Barão</h1><p>Área do aluno</p></div>
+login: () => `<div class="porta"><img src="logo.png" alt="Caveira com capacete, símbolo da Gordex"><h1>CT Gordex</h1><p>Área do aluno</p></div>
 <section><form data-f="entrar" style="display:grid;gap:14px"><label for="cel">Celular com DDD<input id="cel" type="tel" autocomplete="username" value="${e(window.DEMO?.cel || '')}"></label>
 <label for="senha">Senha<input id="senha" type="password" autocomplete="current-password" value="${e(window.DEMO?.senha || '')}"></label><button type="button" class="lk" data-a="versenha" aria-pressed="false" style="justify-self:start">Mostrar senha</button><p class="err" id="er" role="alert"></p><button class="btn">Entrar</button></form>
 ${window.DEMO ? '<p class="mut sm">Para testar, é só tocar em Entrar.</p>' : ''}
 <button class="lk" data-a="primeiro">Primeiro acesso ou esqueci a senha</button></section>`,
 
-criar: () => `<div class="porta"><img src="logo.png" alt="Caveira com capacete, símbolo da Gordex"><h1>${S.oi ? 'Oi, ' + e(S.oi.split(' ')[0]) + '!' : 'CT Gordex - Barão'}</h1></div>
+criar: () => `<div class="porta"><img src="logo.png" alt="Caveira com capacete, símbolo da Gordex"><h1>${S.oi ? 'Oi, ' + e(S.oi.split(' ')[0]) + '!' : 'CT Gordex'}</h1></div>
 <section>${S.oi ? `<form data-f="criar" style="display:grid;gap:14px"><p>Crie sua senha para entrar no app. Depois, você entra com o seu celular e ela.</p><label for="s1">Nova senha<input id="s1" type="password" autocomplete="new-password"></label><label for="s2">Repita a senha<input id="s2" type="password" autocomplete="new-password"></label><button type="button" class="lk" data-a="versenha" aria-pressed="false" style="justify-self:start">Mostrar senha</button><p class="err" id="er" role="alert"></p><button class="btn">Criar senha</button></form>` : `<p>${e(S.erro || 'Conferindo o seu link...')}</p>`}<button class="lk" data-a="irlogin">Já tenho senha</button></section>`,
 
 inicio: () => { const a = A(), n = e(a.nome.split(' ')[0]), hj = a.checkins.filter(c => c.data === D.hoje).at(-1), px = proxima(), ab = abertos(), p = ab[0] || a.pagamentos.find(x => x.tipo === 'Mensalidade'), mes = D.hoje.slice(0, 7), qt = a.checkins.filter(c => c.data.startsWith(mes)).length, pr = programadas();
@@ -282,7 +282,7 @@ const NAV = [['inicio','Início','<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>'],['
 function render(topo) {
   if (!D && S.tela !== 'criar') S.tela = 'login';
   const dentro = !!D && S.tela !== 'login' && S.tela !== 'criar', f = document.activeElement?.id;
-  $('#app').innerHTML = (dentro ? `<div class="topo"><img src="logo.png" alt=""><b>CT Gordex - Barão</b>${D.alunos.length > 1 ? `<select id="quem" aria-label="Ver dados de">${D.alunos.map(a => `<option value="${e(a.id)}" ${a.id === S.aluno ? 'selected' : ''}>${e(a.nome.split(' ')[0])}</option>`).join('')}</select>` : ''}</div>` : '') + V[S.tela]();
+  $('#app').innerHTML = (dentro ? `<div class="topo"><img src="logo.png" alt=""><b>CT Gordex</b>${D.alunos.length > 1 ? `<select id="quem" aria-label="Ver dados de">${D.alunos.map(a => `<option value="${e(a.id)}" ${a.id === S.aluno ? 'selected' : ''}>${e(a.nome.split(' ')[0])}</option>`).join('')}</select>` : ''}</div>` : '') + V[S.tela]();
   $('#barra').innerHTML = dentro ? `<nav aria-label="Principal"><div>${NAV.map(([k, n, s]) => `<button data-t="${k}" ${k === S.tela ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${s}</svg>${n}</button>`).join('')}</div></nav>` : '';
   if (topo) scrollTo(0, 0); else if (f) document.getElementById(f)?.focus({ preventScroll: true });
 }
