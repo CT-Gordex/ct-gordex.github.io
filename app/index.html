@@ -75,6 +75,7 @@ li{padding:13px 0;border-bottom:1px solid var(--line)}li:last-child{border:0}
 .ft{width:100%;aspect-ratio:1;object-fit:contain;background:#fff;display:block}
 .sf{background:#2b2a30;color:var(--ink);display:grid;place-items:center;text-align:center;padding:12px;font:600 21px/1.2 var(--d);overflow-wrap:anywhere}
 .so{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.med{margin-top:12px}.med summary{min-height:44px;display:flex;align-items:center;cursor:pointer;text-decoration:underline;font-weight:600}.med table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.med th,.med td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--panel)}
 .grande .ft{border-radius:12px;max-height:340px}.grande .sf{aspect-ratio:16/9;font-size:30px}
 .item{display:grid;grid-template-columns:84px minmax(0,1fr);gap:14px;align-items:start}.item .ft{border-radius:8px}.item .sf{font-size:14px;padding:6px}.item .linha{margin-top:8px}
 .qt{display:flex;align-items:center;gap:14px}.qt .seta{height:44px;padding:0}
@@ -148,6 +149,10 @@ const mesNome = m => MES[+m.slice(5) - 1] + ' de ' + m.slice(0, 4);
 const maiu = s => s[0].toUpperCase() + s.slice(1);
 const min = h => +h.slice(0, 2) * 60 + +h.slice(3);
 const A = () => D.alunos.find(a => a.id === S.aluno);
+/* medidas do fornecedor (cm), só dos modelos que aparecem nas fotos; a tela mostra apenas os tamanhos oferecidos */
+const MEDIDAS = (() => { const T = ['PP', 'P', 'M', 'G', 'GG', 'XGG', 'EXGG'], t = (c, ...l) => ({ c, l: T.map((x, i) => [x, ...l.map(y => y.split(' ')[i])]) }), AL = ['Altura', 'Largura'], cam = t(AL, '61 65 70 72 73 76 78', '45 47 51 54 58 61 64');
+  return { camiseta: cam, regata: cam, 'rashguard longa': t(AL, '58 61 65 68 70 72 73', '36 38 40 43 45 48 50'), 'calção': t(['Cós', 'Barra', 'Altura'], '30 32 34 35 36 37 38,5', '25 27 30 32 33,5 34,5 35,5', '31 33 35 36 37 38 40'), 'short de laycra': t(['Altura', 'Cós'], '35 36 37 38 38 38 39', '34 35 36 37 38 39 40') }; })();
+const medidas = p => { const m = MEDIDAS[p.nome.toLowerCase()], l = m && m.l.filter(x => p.opcoes.some(o => o.tam === x[0])); return l && l.length ? `<details class="med"><summary>Ver medidas</summary><table><thead><tr><th scope="col">Tamanho</th>${m.c.map(x => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${l.map(([x, ...v]) => `<tr><th scope="row">${x}</th>${v.map(y => `<td>${y} cm</td>`).join('')}</tr>`).join('')}</tbody></table><p class="mut sm">Medidas da peça. Pode haver pequenas variações.</p></details>` : ''; };
 const carrinho = () => S.carr.map(c => { for (const p of D.produtos) for (const o of p.opcoes) if (o.id === c.id) return { ...c, p, o }; }).filter(Boolean);
 /* dados que faltam na ficha: [título, tipo, dica]. O servidor diz quais faltam, nunca o que já está preenchido. */
 const FICHA = { nascimento: ['Data de nascimento', 'date'], genero: ['Gênero', 'sel'], cpf: ['CPF', 'num', 'Só números'], celular: ['Celular do aluno', 'tel', 'DDD e número'], email: ['E-mail', 'email'], endereco: ['Endereço', 'text', 'Rua, número, bairro e CEP'], emergencia: ['Contato de emergência', 'text', 'Nome e telefone'],
@@ -261,7 +266,7 @@ loja: () => { const a = A(), r = a.pedidos.filter(c => c.tipo === 'reserva'), P 
   const barra = nc ? `<div class="barra" role="status"><button class="btn" data-a="loja" data-v="carr">Ver pedido: ${pl(nc, 'item', 'itens')}, ${brl(tot)}</button></div>` : '';
   if (S.loja === 'item' && P[S.prod]) { const p = P[S.prod], o = p.opcoes[S.op] || p.opcoes[S.op = 0], ja = (car.find(c => c.id === o.id) || { qtd: 0 }).qtd, max = 3 - ja; if (S.qtd > max) S.qtd = Math.max(1, max);
     return `<section><button class="lk" data-a="loja" data-v="lista">Voltar à loja</button><div class="grande">${foto(p)}</div><h1>${e(p.nome)}</h1><p class="val" style="font-size:30px">${brl(o.preco)}</p>
-  <form data-f="poe" style="display:grid;gap:16px">${p.opcoes[0].tam ? `<div role="group" aria-labelledby="lt"><p id="lt" style="font-weight:600;margin-bottom:6px">Escolha o tamanho</p><div class="tams">${p.opcoes.map((y, i) => `<button type="button" class="chip" data-a="tam" data-i="${i}" aria-pressed="${i === S.op}"><b>${e(y.tam)}</b><small>${y.tem ? 'Em estoque' : 'Encomenda'}</small></button>`).join('')}</div></div>` : ''}
+  <form data-f="poe" style="display:grid;gap:16px">${p.opcoes[0].tam ? `<div role="group" aria-labelledby="lt"><p id="lt" style="font-weight:600;margin-bottom:6px">Escolha o tamanho</p><div class="tams">${p.opcoes.map((y, i) => `<button type="button" class="chip" data-a="tam" data-i="${i}" aria-pressed="${i === S.op}"><b>${e(y.tam)}</b><small>${y.tem ? 'Em estoque' : 'Encomenda'}</small></button>`).join('')}</div>${medidas(p)}</div>` : ''}
   ${max > 0 ? `<label for="qtd">Quantidade<select id="qtd">${[1, 2, 3].slice(0, max).map(n => `<option ${n === S.qtd ? 'selected' : ''}>${n}</option>`).join('')}</select></label><p role="status">${tem(o, S.qtd + ja)}${p.combinar ? '<br><span class="mut sm">A academia combina o tamanho com você.</span>' : ''}</p><button class="btn">Adicionar ao pedido</button>` : '<p role="status">Você já colocou 3 no pedido, que é o máximo por tamanho.</p>'}${ja ? `<p class="mut sm">No pedido: ${ja} un.</p>` : ''}</form></section>${barra}`; }
   if (S.loja === 'carr' && nc) { const enc = car.some(c => c.qtd > c.o.tem);
     return `<section><button class="lk" data-a="loja" data-v="lista">Continuar escolhendo</button><h1>Seu pedido</h1>
